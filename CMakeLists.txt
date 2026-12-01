@@ -74,6 +74,11 @@ target_sources(hibiki_physics PRIVATE
 	src/dynamics/RigidBody.cpp
 	src/dynamics/FreeRigidPotential.cpp
 	src/solver/FreeRigidNewton.cpp)
+target_sources(hibiki_physics PRIVATE
+	src/collision/narrow_phase/NarrowPhase.cpp
+	src/collision/narrow_phase/AnalyticContacts.cpp
+	src/collision/narrow_phase/BoxBox.cpp
+	src/collision/narrow_phase/ContactManifold.cpp)
 
 if(BUILD_TESTING)
 	add_executable(hibiki_stackless_traversal tests/spatial/StacklessTraversal.cpp)
@@ -127,4 +132,5 @@ if(HIBIKI_BUILD_ACCEPTANCE)
 	add_subdirectory(tests/toolchain)
 	add_subdirectory(tests/math)
 	add_subdirectory(tests/dynamics)
+	add_subdirectory(tests/collision)
 endif()

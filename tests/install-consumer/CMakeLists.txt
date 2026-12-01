@@ -138,3 +138,8 @@ foreach(case IN ITEMS isolation advance scheduler inputs flow rollback work_stea
     add_test(NAME world.${case} COMMAND hibiki_world_advancement ${case})
 endforeach()
 set_tests_properties(world.scheduler world.work_stealing PROPERTIES TIMEOUT 45)
+
+add_executable(hibiki_narrow_phase_consumer NarrowPhase.cpp)
+target_link_libraries(hibiki_narrow_phase_consumer PRIVATE hibiki::physics)
+add_test(NAME collision.pipeline COMMAND hibiki_narrow_phase_consumer pipeline)
+add_test(NAME collision.plugin COMMAND hibiki_narrow_phase_consumer plugin)
