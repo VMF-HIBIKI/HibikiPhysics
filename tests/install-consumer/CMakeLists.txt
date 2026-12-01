@@ -10,6 +10,10 @@ if(MSVC)
 endif()
 add_test(NAME world.domain_randomization COMMAND hibiki_domain_randomization)
 
+add_executable(hibiki_joint_actuator JointActuatorProtocol.cpp)
+target_link_libraries(hibiki_joint_actuator PRIVATE hibiki::physics)
+add_test(NAME joint.actuator_protocol COMMAND hibiki_joint_actuator)
+
 add_executable(hibiki_spatial_benchmark SpatialBenchmark.cpp)
 target_link_libraries(hibiki_spatial_benchmark PRIVATE hibiki::physics)
 target_compile_definitions(hibiki_spatial_benchmark PRIVATE
