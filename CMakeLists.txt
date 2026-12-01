@@ -87,6 +87,8 @@ target_include_directories(hibiki_physics PUBLIC
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_objects PRIVATE
+	src/kinematics/MultibodyKinematics.cpp
+	src/kinematics/KinematicsDiagnostics.cpp
 	src/dynamics/FreeRigidScene.cpp
 	src/solver/ContactKinematics.cpp
 	src/solver/ContactLinearSolve.cpp
@@ -167,6 +169,7 @@ if(HIBIKI_BUILD_ACCEPTANCE)
 	endif()
 	add_subdirectory(tests/toolchain)
 	add_subdirectory(tests/math)
+	add_subdirectory(tests/kinematics)
 	add_subdirectory(tests/dynamics)
 	add_subdirectory(tests/collision)
 	add_subdirectory(tests/contact)
