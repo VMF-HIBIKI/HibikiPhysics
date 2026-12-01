@@ -17,7 +17,7 @@ CapabilityRegistration ReferenceStepFlowPlugin()
 
 const StepOperation &ReferencePointOperation()
 {
-	static const auto operation = MakeStepOperation<std::monostate>(
+	static const auto operation = MakeSnapshotStepOperation<std::monostate>(
 		"hibiki.reference_point", {{"hibiki.reference_motion_scale", 0.0, 4.0}},
 		[](WorldIndex, const CompiledModel &, const CompiledWorldParameters &)
 		{ return std::monostate{}; },
@@ -34,7 +34,12 @@ const StepOperation &ReferencePointOperation()
 				positions[i] = positions[i] + velocity * ioStep.Duration();
 			}
 			return std::nullopt;
-		});
+		},
+		{{"hibiki.reference_point.v1", "hibiki.monostate", 1, {}},
+		 [](const std::monostate &)
+		 { return std::vector<std::byte>{}; },
+		 [](BoundedReader &, WorldIndex, const CompiledModel &, const CompiledWorldParameters &)
+		 { return std::monostate{}; }});
 	return operation;
 }
 
@@ -95,12 +100,12 @@ FlowLayout::FlowLayout(const StepFlow &inFlow, std::span<const std::string> inEn
 	}
 }
 
-std::vector<std::any> FlowLayout::Initialize(const WorldRecord &inWorld, WorldIndex inIndex) const
+std::vector<std::any> FlowLayout::Initialize(WorldIndex inIndex, const CompiledModel &inModel, const CompiledWorldParameters &inParameters) const
 {
 	std::vector<std::any> states;
 	states.reserve(mOperations.size());
 	for (const auto &layout : mOperations)
-		states.push_back(layout.mOperation.mInit(inIndex, inWorld.mModel, inWorld.mParameters));
+		states.push_back(layout.mOperation.mInit(inIndex, inModel, inParameters));
 	return states;
 }
 

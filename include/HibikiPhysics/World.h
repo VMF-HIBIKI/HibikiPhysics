@@ -17,6 +17,7 @@ namespace HibikiPhysics
 {
 struct SceneConfig;
 struct RuntimeConfig;
+struct SnapshotOptions;
 struct ModelConfig;
 struct WorldParameters;
 
@@ -134,6 +135,17 @@ class SceneRuntime final
 	std::vector<AdvanceReport> AdvanceAllWithReport(AdvanceRequest inRequest);
 	std::vector<AdvanceReport> AdvanceBatchWithReport(std::span<const WorldIndex> inSelection, AdvanceRequest inRequest);
 
+	// Reset reinitializes selected Worlds from their compiled initial configuration.
+	void Reset(WorldIndex inWorld);
+	void ResetBatch(std::span<const WorldIndex> inSelection);
+
+	// Capture owns all bytes. Restore validates the entire archive before replacing
+	// selected Worlds by absolute index, including their pending inputs.
+	[[nodiscard]] std::vector<std::byte> CaptureSnapshot(WorldIndex inWorld) const;
+	[[nodiscard]] std::vector<std::byte> CaptureSnapshotBatch(std::span<const WorldIndex> inSelection) const;
+	void								 RestoreSnapshot(WorldIndex inWorld, std::span<const std::byte> inBytes);
+	void								 RestoreSnapshotBatch(std::span<const WorldIndex> inSelection, std::span<const std::byte> inBytes);
+
 	void RequestModelChange(const ModelConfig &) const;
 	void RequestParameterChange(WorldIndex inWorld, const WorldParameters &) const;
 
@@ -142,6 +154,7 @@ class SceneRuntime final
 	std::unique_ptr<Impl> mImpl;
 	explicit SceneRuntime(std::unique_ptr<Impl> inImpl) noexcept;
 	friend SceneRuntime CompileScene(const SceneConfig &);
+	friend SceneRuntime CompileSnapshotScene(const SceneConfig &, const RuntimeConfig &, const SnapshotOptions &);
 	friend SceneRuntime CompileRuntimeScene(const SceneConfig &, const RuntimeConfig &);
 };
 } // namespace HibikiPhysics

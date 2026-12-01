@@ -36,59 +36,53 @@ else()
 	endif()
 endif()
 
-add_library(hibiki_physics STATIC src/BuildInfo.cpp src/Plugin.cpp src/geometry/Geometry.cpp src/math/Math.cpp)
-target_sources(hibiki_physics PRIVATE
-	src/visualization/Visualization.cpp
-	src/visualization/MemoryVisualizationSink.cpp
-	src/visualization/JsonlVisualizationSink.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/StacklessSpatialIndex.cpp)
+add_library(hibiki_objects OBJECT
+	src/BuildInfo.cpp src/Plugin.cpp src/geometry/Geometry.cpp src/math/Math.cpp
+	src/geometry/StacklessSpatialIndex.cpp src/geometry/MortonSpatialIndex.cpp
+	src/geometry/DenseSdfGrid.cpp src/geometry/FourWaySpatialIndex.cpp
+	src/geometry/SpatialIndex.cpp src/geometry/DiscreteShapes.cpp
+	src/geometry/SolidMeshValidation.cpp src/geometry/HeightField.cpp
+	src/geometry/SweepAndPrune.cpp src/geometry/IncrementalSpatialIndex.cpp
+	src/geometry/TriangleMeshQueries.cpp src/geometry/ClosedMeshSdf.cpp
+	src/geometry/SdfBaker.cpp src/geometry/BatchedOverlap.cpp src/geometry/FilteredSpatialIndex.cpp
+	src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp
+	src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp
+	src/world/DomainRandomizationProtocol.cpp src/world/ContactCacheProtocol.cpp
+	src/world/Snapshot.cpp src/world/WorldSnapshot.cpp
+	src/visualization/Visualization.cpp src/visualization/MemoryVisualizationSink.cpp src/visualization/JsonlVisualizationSink.cpp
+	src/assets/IntermediateScene.cpp src/assets/SceneFormatAdapter.cpp src/assets/XmlSubsetReader.cpp src/assets/UrdfSubsetAdapter.cpp
+	src/dynamics/RigidBody.cpp src/dynamics/FreeRigidPotential.cpp src/solver/FreeRigidNewton.cpp
+	src/collision/narrow_phase/NarrowPhase.cpp src/collision/narrow_phase/AnalyticContacts.cpp
+	src/collision/narrow_phase/BoxBox.cpp src/collision/narrow_phase/ContactManifold.cpp)
+target_include_directories(hibiki_objects PRIVATE include)
+target_compile_definitions(hibiki_objects PRIVATE
+	HIBIKI_VERSION="${PROJECT_VERSION}"
+	HIBIKI_INTERNAL_ASSERTS=$<NOT:$<CONFIG:Release>>)
+if(MSVC)
+	target_compile_options(hibiki_objects PRIVATE /W4 /WX)
+else()
+	target_compile_options(hibiki_objects PRIVATE -Wall -Wextra -Werror)
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(hibiki_objects PRIVATE Threads::Threads)
+
+# The digest describes the compiled objects, excluding the digest translation unit.
+set(identity_dir "${CMAKE_CURRENT_BINARY_DIR}/identity/$<CONFIG>")
+file(GENERATE OUTPUT "${identity_dir}/objects.txt" CONTENT "$<JOIN:$<TARGET_OBJECTS:hibiki_objects>,\n>")
+add_custom_command(OUTPUT "${identity_dir}/BuildIdentity.cpp"
+	COMMAND "${CMAKE_COMMAND}" "-DIDENTITY_DIR=${identity_dir}"
+		"-DTOOLCHAIN=${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-$<CONFIG>"
+		-P "${PROJECT_SOURCE_DIR}/cmake/BuildIdentity.cmake"
+	DEPENDS $<TARGET_OBJECTS:hibiki_objects> "${identity_dir}/objects.txt" cmake/BuildIdentity.cmake
+	VERBATIM)
+add_library(hibiki_physics STATIC $<TARGET_OBJECTS:hibiki_objects> "${identity_dir}/BuildIdentity.cpp")
 add_library(hibiki::physics ALIAS hibiki_physics)
-target_sources(hibiki_physics PRIVATE src/geometry/MortonSpatialIndex.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/DenseSdfGrid.cpp)
 set_target_properties(hibiki_physics PROPERTIES EXPORT_NAME physics)
 target_compile_features(hibiki_physics PUBLIC cxx_std_20)
-target_sources(hibiki_physics PRIVATE src/geometry/FourWaySpatialIndex.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/SpatialIndex.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/DiscreteShapes.cpp)
 target_include_directories(hibiki_physics PUBLIC
 	$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_compile_definitions(hibiki_physics PRIVATE
-	HIBIKI_VERSION="${PROJECT_VERSION}"
-	HIBIKI_INTERNAL_ASSERTS=$<NOT:$<CONFIG:Release>>)
-target_sources(hibiki_physics PRIVATE src/geometry/SolidMeshValidation.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/HeightField.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/SweepAndPrune.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/IncrementalSpatialIndex.cpp)
-if(MSVC)
-	target_compile_options(hibiki_physics PRIVATE /W4 /WX)
-else()
-	target_compile_options(hibiki_physics PRIVATE -Wall -Wextra -Werror)
-endif()
-
-target_sources(hibiki_physics PRIVATE src/geometry/TriangleMeshQueries.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/ClosedMeshSdf.cpp)
-target_sources(hibiki_physics PRIVATE src/geometry/SdfBaker.cpp)
-find_package(Threads REQUIRED)
-target_sources(hibiki_physics PRIVATE src/geometry/BatchedOverlap.cpp)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
-target_sources(hibiki_physics PRIVATE src/geometry/FilteredSpatialIndex.cpp)
-target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/DomainRandomizationProtocol.cpp)
-
-target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/ContactCacheProtocol.cpp)
-target_sources(hibiki_physics PRIVATE
-	src/assets/IntermediateScene.cpp
-	src/assets/SceneFormatAdapter.cpp
-	src/assets/XmlSubsetReader.cpp
-	src/assets/UrdfSubsetAdapter.cpp
-	src/dynamics/RigidBody.cpp
-	src/dynamics/FreeRigidPotential.cpp
-	src/solver/FreeRigidNewton.cpp)
-target_sources(hibiki_physics PRIVATE
-	src/collision/narrow_phase/NarrowPhase.cpp
-	src/collision/narrow_phase/AnalyticContacts.cpp
-	src/collision/narrow_phase/BoxBox.cpp
-	src/collision/narrow_phase/ContactManifold.cpp)
 
 if(BUILD_TESTING)
 	add_executable(hibiki_stackless_traversal tests/spatial/StacklessTraversal.cpp)

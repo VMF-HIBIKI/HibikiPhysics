@@ -105,6 +105,18 @@ AdvanceCandidate PrepareAdvance(const FlowLayout &inFlow, const WorldRecord &inW
 	return candidate;
 }
 
+void CommitReplacement(WorldRecord &ioWorld, WorldReplacement &ioReplacement) noexcept
+{
+	static_assert(noexcept(ioWorld.mState.mPositions.swap(ioReplacement.mState.mPositions)));
+	static_assert(noexcept(ioWorld.mOperationStates.swap(ioReplacement.mOperationStates)));
+	static_assert(noexcept(ioWorld.mPendingInputs.swap(ioReplacement.mPendingInputs)));
+	ioWorld.mState.mPositions.swap(ioReplacement.mState.mPositions);
+	ioWorld.mOperationStates.swap(ioReplacement.mOperationStates);
+	ioWorld.mPendingInputs.swap(ioReplacement.mPendingInputs);
+	ioWorld.mState.mTime = ioReplacement.mState.mTime;
+	ioWorld.mState.mAcceptedSteps = ioReplacement.mState.mAcceptedSteps;
+}
+
 void CommitAdvance(WorldRecord &ioWorld, AdvanceCandidate &ioCandidate) noexcept
 {
 	const auto &result = ioCandidate.mResult;
@@ -159,6 +171,28 @@ WorldState SceneRuntime::ReadState(WorldIndex inWorld) const
 std::span<const PluginContext::Selection> SceneRuntime::GetSelections() const noexcept
 {
 	return mImpl->mContext->GetSelections();
+}
+
+detail::WorldReplacement SceneRuntime::Impl::InitialState(WorldIndex inWorld) const
+{
+	return {WorldState{mInitialPositions[inWorld]}, mFlow->Initialize(inWorld, mModel, mParameters[inWorld]),
+			std::vector<std::optional<double>>(mFlow->mEnabledInputs.size())};
+}
+
+void SceneRuntime::Reset(WorldIndex inWorld)
+{
+	ResetBatch({&inWorld, 1});
+}
+
+void SceneRuntime::ResetBatch(std::span<const WorldIndex> inSelection)
+{
+	const auto							  selection = mImpl->Select(inSelection);
+	std::vector<detail::WorldReplacement> candidates;
+	candidates.reserve(selection.size());
+	for (auto index : selection)
+		candidates.push_back(mImpl->InitialState(index));
+	for (std::size_t i = 0; i < selection.size(); ++i)
+		detail::CommitReplacement(mImpl->mWorlds[selection[i]], candidates[i]);
 }
 
 void SceneRuntime::RequestModelChange(const ModelConfig &) const

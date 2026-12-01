@@ -1,6 +1,6 @@
 #pragma once
 
-#include <HibikiPhysics/World.h>
+#include <HibikiPhysics/SnapshotCodec.h>
 #include <functional>
 #include <stdexcept>
 #include <type_traits>
@@ -11,6 +11,7 @@ namespace HibikiPhysics
 namespace detail
 {
 struct FlowLayout;
+struct OperationLayout;
 struct StepAttempt;
 
 template <class Callback>
@@ -99,7 +100,12 @@ class StepOperation
 
 	template <class T, class Init, class Clone, class Update>
 		requires detail::StepOperationCallbacks<T, Init, Clone, Update>
-	friend StepOperation MakeStepOperation(std::string, std::vector<ScalarInput>, Init, Clone, Update);
+	friend StepOperation					MakeStepOperation(std::string, std::vector<ScalarInput>, Init, Clone, Update);
+	std::optional<OperationCodec<std::any>> mCodec;
+	template <class T, class Init, class Clone, class Update>
+		requires detail::StepOperationCallbacks<T, Init, Clone, Update>
+	friend StepOperation MakeSnapshotStepOperation(std::string, std::vector<ScalarInput>, Init, Clone, Update, OperationCodec<T>);
+	friend struct detail::OperationLayout;
 	friend struct detail::FlowLayout;
 	friend class StepCalls;
 };
@@ -130,6 +136,23 @@ template <class T, class Init, class Clone, class Update>
 		{
 			return StepOutcome(std::invoke(update, std::any_cast<T &>(ioState), ioContext));
 		});
+}
+
+// Init must reproduce the same initial state from the frozen configuration at reset.
+template <class T, class Init, class Clone, class Update>
+	requires detail::StepOperationCallbacks<T, Init, Clone, Update>
+[[nodiscard]] StepOperation MakeSnapshotStepOperation(std::string inName, std::vector<ScalarInput> inInputs,
+													  Init inInit, Clone inClone, Update inUpdate, OperationCodec<T> inCodec)
+{
+	if (!inCodec.mEncode || !inCodec.mDecode || inCodec.mIdentity.mImplementation.empty() || inCodec.mIdentity.mSchema.empty())
+		throw std::invalid_argument("Incomplete snapshot codec: " + inName);
+	auto operation = MakeStepOperation<T>(std::move(inName), std::move(inInputs), std::move_if_noexcept(inInit), std::move_if_noexcept(inClone), std::move_if_noexcept(inUpdate));
+	operation.mCodec.emplace(std::move(inCodec.mIdentity), [encode = std::move(inCodec.mEncode)](const std::any &inState)
+							 { return encode(std::any_cast<const T &>(inState)); }, [decode = std::move(inCodec.mDecode)](BoundedReader &ioReader, WorldIndex inWorld, const CompiledModel &inModel, const CompiledWorldParameters &inParameters)
+							 {
+			T state(decode(ioReader, inWorld, inModel, inParameters));
+			return std::any(std::in_place_type<T>, std::move_if_noexcept(state)); });
+	return operation;
 }
 
 // Synchronous view of a single attempted step. Do not retain it or reenter
