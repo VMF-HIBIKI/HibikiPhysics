@@ -1,6 +1,6 @@
 #pragma once
 
-#include <HibikiPhysics/World.h>
+#include <HibikiPhysics/StepFlow.h>
 #include <HibikiPhysics/BatchScheduler.h>
 #include <functional>
 #include <memory>
@@ -48,4 +48,11 @@ struct SceneConfig
 };
 
 [[nodiscard]] SceneRuntime CompileScene(const SceneConfig &inConfig);
+
+struct RuntimeConfig
+{
+	std::vector<std::string> mEnabledInputs;
+};
+
+[[nodiscard]] SceneRuntime CompileRuntimeScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime);
 } // namespace HibikiPhysics

@@ -437,6 +437,220 @@ void Coexistence()
 	}
 	secondTrace.CheckReleased();
 }
+
+StepOperation MakeLayoutOperation(std::string inName, std::vector<ScalarInput> inInputs)
+{
+	return MakeStepOperation<int>(
+		std::move(inName), std::move(inInputs),
+		[](WorldIndex, const CompiledModel &, const CompiledWorldParameters &)
+		{ return 0; },
+		[](const int &inValue)
+		{ return inValue; },
+		[](int &, StepContext &) -> StepOutcome
+		{ return std::nullopt; });
+}
+
+struct LayoutState
+{
+	const Service &mService;
+
+	explicit LayoutState(const Service &inService) : mService(inService)
+	{
+		++mService.mTrace.mRegistrations;
+		mService.mTrace.Add("state+");
+	}
+	~LayoutState()
+	{
+		mService.mTrace.mValid &= mService.mTrace.mProviders == 1;
+		--mService.mTrace.mRegistrations;
+		mService.mTrace.Add("state-");
+	}
+};
+
+struct CopyOnlyState
+{
+	explicit CopyOnlyState(int inValue) : mValue(inValue) {}
+	CopyOnlyState(const CopyOnlyState &) = default;
+	CopyOnlyState(CopyOnlyState &&) = delete;
+
+	const CopyOnlyState &Clone() const { return *this; }
+	std::nullopt_t		 Update(StepContext &)
+	{
+		++mValue;
+		return std::nullopt;
+	}
+
+	int mValue;
+};
+
+void CheckFlowInitialization()
+{
+	const CapabilitySlot<const StepOperation> operationSlot("layout.operation");
+	for (const auto failAt : std::array<WorldIndex, 4>{0, 1, 2, 3})
+	{
+		Trace trace;
+		auto  config = SceneConfig{};
+		config.mWorlds.resize(3);
+		config.mCapabilities.Add(ServiceSlot.Factory("layout.service", [&]
+													 { return std::make_unique<Service>(trace, 17); }));
+		config.mCapabilities.Add(operationSlot.Factory(
+			"layout.operation.v1",
+			[failAt](const Service &inService)
+			{
+				auto operation = MakeStepOperation<std::shared_ptr<LayoutState>>(
+					"layout.tracked", {},
+					[&inService, failAt](WorldIndex inWorld, const CompiledModel &, const CompiledWorldParameters &)
+					{
+						inService.mTrace.Add("init");
+						if (inWorld == failAt)
+							throw std::runtime_error("layout init failed at World " + std::to_string(inWorld));
+						return std::make_shared<LayoutState>(inService);
+					},
+					[](const std::shared_ptr<LayoutState> &inState)
+					{ return std::make_shared<LayoutState>(inState->mService); },
+					[](std::shared_ptr<LayoutState> &, StepContext &) -> StepOutcome
+					{ return std::nullopt; });
+				return std::make_unique<StepOperation>(std::move(operation));
+			},
+			ServiceSlot));
+		config.mCapabilities.Add(StepFlowSlot().Factory(
+			"layout.flow",
+			[](const StepOperation &inOperation)
+			{
+				return std::make_unique<StepFlow>(StepFlow{{std::cref(inOperation)}, [](StepCalls &) {}});
+			},
+			operationSlot));
+
+		const auto compile = [&]
+		{ return CompileRuntimeScene(config, {}); };
+		if (failAt == config.mWorlds.size())
+		{
+			auto scene = compile();
+			Check(scene.GetWorldCount() == 3 && trace.mProviders == 1 && trace.mRegistrations == 3);
+			Check(scene.AdvanceWithReport(0, StepBy{0.5}).mAdvance.mStatus == AdvanceStatus::Accepted);
+			Check(scene.ReadState(0).mTime == 0.5 && scene.ReadState(0).mPositions.front().mX == 0.0);
+		}
+		else
+		{
+			ExpectError<std::runtime_error>(compile, {"layout init failed at World ", std::to_string(failAt)});
+			std::vector<std::string_view> events{"provider+"};
+			for (WorldIndex i = 0; i < failAt; ++i)
+				events.insert(events.end(), {"init", "state+"});
+			events.push_back("init");
+			events.insert(events.end(), failAt, "state-");
+			events.push_back("provider-");
+			Check(std::ranges::equal(std::span(trace.mEvents).first(trace.mSize), events));
+		}
+		trace.CheckReleased();
+		Check(trace.mEvents[trace.mSize - 1] == "provider-");
+	}
+}
+
+void FlowLayout()
+{
+	static_assert(!std::is_copy_constructible_v<StepContext> && !std::is_move_constructible_v<StepContext>);
+	static_assert(!std::is_copy_constructible_v<StepCalls> && !std::is_move_constructible_v<StepCalls>);
+	ExpectError<std::invalid_argument>([]
+									   { return CompileRuntimeScene(SceneConfig{}, {}); }, {"hibiki.step_flow"});
+
+	const auto init = [](WorldIndex, const CompiledModel &, const CompiledWorldParameters &)
+	{ return 0; };
+	const auto clone = [](const int &inState)
+	{ return inState; };
+	const auto update = [](int &, StepContext &) -> StepOutcome
+	{ return std::nullopt; };
+	const std::function<int(WorldIndex, const CompiledModel &, const CompiledWorldParameters &)> emptyInit;
+	const decltype(+clone)																		 emptyClone = nullptr;
+	const std::function<StepOutcome(int &, StepContext &)>										 emptyUpdate;
+	ExpectError<std::invalid_argument>([&]
+									   { return MakeStepOperation<int>("layout.empty_init", {}, emptyInit, clone, update); }, {"layout.empty_init", "empty callback"});
+	ExpectError<std::invalid_argument>([&]
+									   { return MakeStepOperation<int>("layout.empty_clone", {}, init, emptyClone, update); }, {"layout.empty_clone", "empty callback"});
+	ExpectError<std::invalid_argument>([&]
+									   { return MakeStepOperation<int>("layout.empty_update", {}, init, clone, emptyUpdate); }, {"layout.empty_update", "empty callback"});
+
+	const auto checkInvalid = [](StepFlow inFlow, RuntimeConfig inRuntime, std::initializer_list<std::string_view> inFragments)
+	{
+		Trace		trace;
+		SceneConfig config;
+		config.mCapabilities.Add(ServiceSlot.Factory("layout.service", [&]
+													 { return std::make_unique<Service>(trace, 17); }));
+		config.mCapabilities.Add(StepFlowSlot().Factory(
+			"layout.invalid", [&inFlow](const Service &)
+			{ return std::make_unique<StepFlow>(inFlow); }, ServiceSlot));
+		ExpectError<std::invalid_argument>([&]
+										   { return CompileRuntimeScene(config, inRuntime); }, inFragments);
+		trace.CheckEvents({"provider+", "provider-"});
+		trace.CheckReleased();
+	};
+	const auto run = [](StepCalls &ioCalls)
+	{ ioCalls.Run(0); };
+	const auto valid = MakeLayoutOperation("layout.first", {{"layout.channel", 1.0, 1.0}});
+	checkInvalid({{std::cref(valid)}, {}}, {}, {"mExecute"});
+	const auto empty = MakeLayoutOperation("", {});
+	checkInvalid({{std::cref(empty)}, run}, {}, {"operation", "mName"});
+	const auto sameName = MakeLayoutOperation("layout.first", {});
+	checkInvalid({{std::cref(valid), std::cref(sameName)}, run}, {}, {"Duplicate", "layout.first"});
+	checkInvalid({{std::cref(valid), std::cref(valid)}, run}, {}, {"Duplicate", "layout.first"});
+	const auto emptyChannel = MakeLayoutOperation("layout.empty_channel", {{"", 0.0, 1.0}});
+	checkInvalid({{std::cref(emptyChannel)}, run}, {}, {"Input mName", "layout.empty_channel"});
+	const auto sameChannel = MakeLayoutOperation("layout.second", {{"layout.channel", 0.0, 1.0}});
+	checkInvalid({{std::cref(valid), std::cref(sameChannel)}, run}, {}, {"Duplicate", "layout.channel"});
+	const auto repeatedChannel = MakeLayoutOperation("layout.repeated", {{"layout.channel", 0.0, 1.0}, {"layout.channel", 0.0, 1.0}});
+	checkInvalid({{std::cref(repeatedChannel)}, run}, {}, {"Duplicate", "layout.channel"});
+	const auto infinity = std::numeric_limits<double>::infinity();
+	const auto nan = std::numeric_limits<double>::quiet_NaN();
+	for (const auto &input : {ScalarInput{"layout.min", -infinity, 1.0}, ScalarInput{"layout.max", 0.0, nan}, ScalarInput{"layout.order", 1.0, 0.0}})
+	{
+		const auto invalid = MakeLayoutOperation("layout.bounds", {input});
+		checkInvalid({{std::cref(invalid)}, run}, {}, {"interval", input.mName});
+	}
+	checkInvalid({{std::cref(valid)}, run}, {{"layout.channel", "layout.channel"}}, {"Duplicate enabled", "layout.channel"});
+	checkInvalid({{std::cref(valid)}, run}, {{"layout.missing"}}, {"declaration", "layout.missing"});
+
+	StepFlow borrowed{{std::cref(valid)}, run};
+	auto	 scene = [&]
+	{
+		SceneConfig	  config;
+		RuntimeConfig runtime{{"layout.channel"}};
+		config.mCapabilities.Add(StepFlowSlot().Factory("layout.snapshot", [&]
+														{
+			runtime.mEnabledInputs.clear();
+			config.mWorlds.clear();
+			return std::make_unique<StepFlow>(borrowed); }));
+		return CompileRuntimeScene(config, runtime);
+	}();
+	SceneConfig external;
+	external.mCapabilities.Add(StepFlowSlot().Borrow("layout.borrowed", borrowed));
+	auto frozen = CompileRuntimeScene(external, {{"layout.channel"}});
+	borrowed.mOperations.clear();
+	borrowed.mExecute = {};
+	Check(!frozen.SubmitInput(0, "layout.channel", 1.0).mError);
+	Check(frozen.AdvanceWithReport(0, StepBy{0.5}).mAdvance.mStatus == AdvanceStatus::Accepted);
+	Check(scene.GetWorldCount() == 1 && !scene.SubmitInput(0, "layout.channel", 1.0).mError);
+	Check(scene.SubmitInput(0, "layout.channel", 0.0).mError->mCode == "input.out_of_range");
+	Check(scene.AdvanceWithReport(0, StepBy{0.5}).mAdvance.mStatus == AdvanceStatus::Accepted);
+
+	const decltype(&CopyOnlyState::Clone)  emptyMemberClone = nullptr;
+	const decltype(&CopyOnlyState::Update) emptyMemberUpdate = nullptr;
+	ExpectError<std::invalid_argument>([&]
+									   { return MakeStepOperation<CopyOnlyState>("layout.empty_member_clone", {}, init, emptyMemberClone, &CopyOnlyState::Update); },
+									   {"layout.empty_member_clone", "empty callback"});
+	ExpectError<std::invalid_argument>([&]
+									   { return MakeStepOperation<CopyOnlyState>("layout.empty_member_update", {}, init, &CopyOnlyState::Clone, emptyMemberUpdate); },
+									   {"layout.empty_member_update", "empty callback"});
+
+	const auto	copyOnly = MakeStepOperation<CopyOnlyState>("layout.copy_only", {}, init, &CopyOnlyState::Clone, &CopyOnlyState::Update);
+	StepFlow	copyOnlyFlow{{std::cref(copyOnly)}, run};
+	SceneConfig copyOnlyConfig;
+	copyOnlyConfig.mCapabilities.Add(StepFlowSlot().Borrow("layout.copy_only_flow", copyOnlyFlow));
+	auto copyOnlyScene = CompileRuntimeScene(copyOnlyConfig, {});
+	Check(copyOnlyScene.Advance(0, StepBy{0.5}).mStatus == AdvanceStatus::Accepted);
+	const auto state = copyOnlyScene.ReadOperationState(0, "layout.copy_only");
+	Check(std::any_cast<const CopyOnlyState &>(state).mValue == 1);
+
+	CheckFlowInitialization();
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -456,6 +670,8 @@ int main(int argc, char **argv)
 			Lifecycle();
 		else if (test == "coexistence")
 			Coexistence();
+		else if (test == "flow_layout")
+			FlowLayout();
 		else
 			return 2;
 		return 0;

@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <source_location>
@@ -198,7 +199,8 @@ enum class Mode
 	Missing,
 	OutOfRange,
 	Throw,
-	ConcurrentDuplicate
+	ConcurrentDuplicate,
+	SwallowTaskFailure
 };
 
 class TestScheduler final : public BatchScheduler
@@ -235,6 +237,12 @@ class TestScheduler final : public BatchScheduler
 		{
 			inTask(0);
 			throw std::runtime_error("test scheduler failed");
+		}
+		if (mode == Mode::SwallowTaskFailure)
+		{
+			for (std::size_t i = 0; i < inCount; ++i)
+				swallow(i);
+			return;
 		}
 		for (auto i = inCount; i > 0; --i)
 		{
@@ -392,6 +400,496 @@ void Scheduling()
 			  scene.ReadState(1).mTime == 0.75 && scene.ReadState(1).mAcceptedSteps == 2 && SameState(scene.ReadState(2), before[2]));
 	}
 }
+
+void CheckDiagnostic(const std::optional<RuntimeDiagnostic> &inError, WorldIndex inWorld, double inTime, std::uint64_t inSteps,
+					 std::string_view inSource, std::string_view inCode)
+{
+	Check(inError && inError->mWorld == inWorld && inError->mBoundaryTime == inTime && inError->mAcceptedSteps == inSteps &&
+		  inError->mSource == inSource && inError->mCode == inCode && !inError->mMessage.empty());
+}
+
+SceneConfig InputConfig()
+{
+	auto									  config = MakeConfig(3);
+	const CapabilitySlot<const StepOperation> observer("input.observer");
+	config.mCapabilities.Add(observer.Factory("input.observer.v1", []
+											  {
+		auto operation = MakeStepOperation<std::vector<double>>(
+			"input.observer", {{"input.value", 0.0, 4.0}, {"input.off", 0.0, 1.0}, {"input.unread", 0.0, 9.0}},
+			[](WorldIndex, const CompiledModel &, const CompiledWorldParameters &) { return std::vector<double>{}; },
+			[](const std::vector<double> &inHistory) { return inHistory; },
+			[](std::vector<double> &ioHistory, StepContext &ioStep) -> StepOutcome
+			{
+				Check(!ioStep.Input("input.off"));
+				const auto value = ioStep.Input("input.value").value_or(1.0);
+				const auto extra = ioStep.Duration() == 0.25 ? ioStep.Input("input.unread").value_or(0.0) : 0.0;
+				ioHistory.push_back(value + extra);
+				const auto positions = ioStep.Positions();
+				for (std::size_t i = 0; i < positions.size(); ++i)
+					positions[i] = positions[i] + ioStep.Parameters().mVelocities[i] * (value * ioStep.Duration());
+				if (ioStep.Duration() == 0.75 && value == 3.0 && ioHistory.size() % 2 == 0)
+					return StepFailure{"duration", "input value requires a shorter step"};
+				return std::nullopt;
+			});
+		return std::make_unique<StepOperation>(std::move(operation)); }));
+	config.mCapabilities.Add(StepFlowSlot().Factory(
+		"input.double_observation",
+		[](const StepOperation &inOperation)
+		{
+			return std::make_unique<StepFlow>(StepFlow{{std::cref(inOperation)}, [](StepCalls &ioCalls)
+													   {
+														   if (ioCalls.Run(0))
+															   ioCalls.Run(0);
+													   }});
+		},
+		observer));
+	return config;
+}
+
+void Inputs()
+{
+	auto legacy = CompileScene(SceneConfig{});
+	CheckDiagnostic(legacy.SubmitInput(0, "hibiki.reference_motion_scale", 2).mError, 0, 0.0, 0, "hibiki.reference_motion_scale", "input.disabled");
+
+	for (const bool concurrent : {false, true})
+	{
+		auto config = InputConfig();
+		if (concurrent)
+			config.mCapabilities.Replace(StaticBatchSchedulerPlugin(2));
+		const RuntimeConfig runtime{{"input.unread", "input.value"}};
+		auto				scene = CompileRuntimeScene(config, runtime);
+		config.mWorlds = {config.mWorlds[1]};
+		auto	   single = CompileRuntimeScene(config, runtime);
+		const auto history = [](const SceneRuntime &inScene, WorldIndex inWorld)
+		{
+			return std::any_cast<std::vector<double>>(inScene.ReadOperationState(inWorld, "input.observer"));
+		};
+
+		Check(!scene.AdvanceWithReport(1, StepBy{0.5}).mError && !single.AdvanceWithReport(0, StepBy{0.5}).mError);
+		const auto before = scene.ReadState(1);
+		const auto untouched = scene.ReadState(0);
+		Check(!scene.SubmitInput(1, "input.value", 2.0).mError && !scene.SubmitInput(1, "input.value", 3.0).mError);
+		Check(!scene.SubmitInput(0, "input.value", 0.0).mError && !scene.SubmitInput(2, "input.value", 4.0).mError);
+		Check(!scene.SubmitInput(1, "input.unread", 9.0).mError);
+		Check(!single.SubmitInput(0, "input.value", 3.0).mError && !single.SubmitInput(0, "input.unread", 9.0).mError);
+		Check(SameState(scene.ReadState(1), before) && history(scene, 1) == std::vector<double>{1, 1});
+
+		const auto nan = std::numeric_limits<double>::quiet_NaN();
+		const auto infinity = std::numeric_limits<double>::infinity();
+		CheckDiagnostic(scene.SubmitInput(1, "input.unknown", nan).mError, 1, 0.5, 1, "input.unknown", "input.disabled");
+		CheckDiagnostic(scene.SubmitInput(1, "input.off", 1.0).mError, 1, 0.5, 1, "input.off", "input.disabled");
+		for (const auto value : {nan, infinity, -infinity})
+			CheckDiagnostic(scene.SubmitInput(1, "input.value", value).mError, 1, 0.5, 1, "input.value", "input.non_finite");
+		for (const auto value : {-0.5, 4.5})
+			CheckDiagnostic(scene.SubmitInput(1, "input.value", value).mError, 1, 0.5, 1, "input.value", "input.out_of_range");
+		ExpectError<std::out_of_range>([&]
+									   { (void)scene.SubmitInput(3, "input.value", 1.0); }, "3");
+		ExpectError<std::invalid_argument>([&]
+										   { (void)scene.AdvanceBatchWithReport({}, StepBy{0.0}); }, "StepBy");
+		ExpectError<std::invalid_argument>([&]
+										   { (void)scene.AdvanceBatchWithReport(std::array<WorldIndex, 2>{1, 1}, StepBy{0.5}); }, "Duplicate World");
+		ExpectError<std::out_of_range>([&]
+									   { (void)scene.AdvanceBatchWithReport(std::array<WorldIndex, 2>{1, 3}, StepBy{0.5}); }, "3");
+		Check(scene.AdvanceBatchWithReport({}, StepBy{0.5}).empty());
+
+		const auto same = scene.AdvanceWithReport(1, AdvanceTo{0.5});
+		Check(same.mAdvance.mStatus == AdvanceStatus::AlreadyAtTarget && !same.mError);
+		const auto past = scene.AdvanceWithReport(1, AdvanceTo{0.0});
+		Check(past.mAdvance.mStatus == AdvanceStatus::Rejected && past.mAdvance.mReason == AdvanceReason::TargetInPast);
+		CheckDiagnostic(past.mError, 1, 0.5, 1, "world", "world.target_in_past");
+
+		const auto mixed = scene.AdvanceBatchWithReport(std::array<WorldIndex, 2>{2, 1}, StepBy{0.75});
+		Check(mixed.size() == 2 && mixed[0].mAdvance.mWorld == 2 && mixed[0].mAdvance.mStatus == AdvanceStatus::Accepted && !mixed[0].mError);
+		Check(mixed[1].mAdvance.mStatus == AdvanceStatus::Rejected && mixed[1].mAdvance.mReason == AdvanceReason::None);
+		CheckDiagnostic(mixed[1].mError, 1, 0.5, 1, "input.observer", "duration");
+		Check(SameState(scene.ReadState(0), untouched) && history(scene, 0).empty());
+		Check(SameState(scene.ReadState(1), before) && history(scene, 1) == std::vector<double>{1, 1});
+		Check(history(scene, 2) == std::vector<double>{4, 4});
+
+		Check(single.Advance(0, StepBy{0.75}).mStatus == AdvanceStatus::Rejected);
+		const auto direct = single.AdvanceWithReport(0, StepBy{0.5});
+		const auto retry = scene.AdvanceBatch(std::array<WorldIndex, 2>{1, 0}, StepBy{0.5});
+		Check(retry.size() == 2 && retry[0].mWorld == 1 && retry[1].mWorld == 0 && SameAdvance(direct.mAdvance, retry[0]));
+		Check(retry[0].mStatus == AdvanceStatus::Accepted && retry[1].mStatus == AdvanceStatus::Accepted && !direct.mError);
+		Check(SameState(single.ReadState(0), scene.ReadState(1)) && history(scene, 1) == std::vector<double>{1, 1, 3, 3});
+		Check(std::ranges::equal(untouched.mPositions, scene.ReadState(0).mPositions, SamePoint) && history(scene, 0) == std::vector<double>{0, 0});
+
+		const auto next = scene.AdvanceAllWithReport(StepBy{0.25});
+		Check(next.size() == 3 && std::ranges::all_of(next, [](const auto &inReport)
+													  { return inReport.mAdvance.mStatus == AdvanceStatus::Accepted && !inReport.mError; }));
+		Check(single.Advance(0, StepBy{0.25}).mStatus == AdvanceStatus::Accepted && SameState(single.ReadState(0), scene.ReadState(1)));
+		Check(history(scene, 0) == std::vector<double>{0, 0, 1, 1} &&
+			  history(scene, 1) == std::vector<double>{1, 1, 3, 3, 1, 1} &&
+			  history(scene, 2) == std::vector<double>{4, 4, 1, 1});
+	}
+}
+
+struct History
+{
+	std::shared_ptr<std::vector<double>> mValues;
+};
+
+History CloneHistory(const History &inHistory)
+{
+	return {std::make_shared<std::vector<double>>(*inHistory.mValues)};
+}
+
+History ReadHistory(const SceneRuntime &inScene, WorldIndex inWorld, std::string_view inOperation)
+{
+	return std::any_cast<History>(inScene.ReadOperationState(inWorld, inOperation));
+}
+
+struct FlowTrace
+{
+	std::vector<std::string_view> mFactories;
+	std::size_t					  mAInits = 0;
+	std::size_t					  mBInits = 0;
+};
+
+const CapabilitySlot<const StepOperation> FlowASlot("flow.a");
+const CapabilitySlot<const StepOperation> FlowBSlot("flow.b");
+
+CapabilityRegistration OrderingFlow(FlowTrace &ioTrace, bool inRepeat)
+{
+	return StepFlowSlot().Factory(
+		inRepeat ? "flow.repeat" : "flow.simple",
+		[&ioTrace, inRepeat](const StepOperation &inB, const StepOperation &inA)
+		{
+			ioTrace.mFactories.push_back("flow");
+			return std::make_unique<StepFlow>(StepFlow{{std::cref(inA), std::cref(inB)}, [inRepeat](StepCalls &ioCalls)
+													   {
+														   Check(ioCalls.World() < 2 && ioCalls.Duration() == 0.5);
+														   if (inRepeat)
+															   Check(ioCalls.Run(1) && ioCalls.Run(0) && ioCalls.Run(1));
+														   else
+															   Check(ioCalls.Run(0) && ioCalls.Run(1));
+													   }});
+		},
+		FlowBSlot, FlowASlot);
+}
+
+SceneConfig OrderingConfig(FlowTrace &ioTrace, double inDigit)
+{
+	auto config = MakeConfig(2);
+	config.mCapabilities.Replace(StaticBatchSchedulerPlugin(2));
+	config.mCapabilities.Add(FlowBSlot.Factory(
+		inDigit == 2.0 ? "flow.b.two" : "flow.b.three",
+		[&ioTrace, inDigit](const StepOperation &)
+		{
+			ioTrace.mFactories.push_back("B");
+			auto operation = MakeStepOperation<History>(
+				"flow.b", {},
+				[&ioTrace](WorldIndex inWorld, const CompiledModel &, const CompiledWorldParameters &inParameters)
+				{
+					++ioTrace.mBInits;
+					return History{std::make_shared<std::vector<double>>(std::initializer_list<double>{static_cast<double>(inWorld), inParameters.mVelocityScale})};
+				},
+				CloneHistory,
+				[inDigit](History &ioHistory, StepContext &ioStep) -> StepOutcome
+				{
+					Check(ioStep.World() == static_cast<WorldIndex>(ioHistory.mValues->front()));
+					Check(ioStep.Duration() == 0.5 && ioStep.BoundaryTime() >= 0.0 &&
+						  ioStep.Model().mReferenceVelocities.size() == ioStep.Positions().size());
+					auto &x = ioStep.Positions().front().mX;
+					x = 10.0 * x + inDigit;
+					ioHistory.mValues->push_back(x);
+					return std::nullopt;
+				});
+			return std::make_unique<StepOperation>(std::move(operation));
+		},
+		FlowASlot));
+	config.mCapabilities.Add(FlowASlot.Factory("flow.a.v1", [&ioTrace]
+											   {
+		ioTrace.mFactories.push_back("A");
+		auto operation = MakeStepOperation<int>(
+			"flow.a", {},
+			[&ioTrace](WorldIndex, const CompiledModel &, const CompiledWorldParameters &)
+			{
+				++ioTrace.mAInits;
+				return 0;
+			},
+			[](const int &inValue) { return inValue; },
+			[](int &ioCalls, StepContext &ioStep) -> StepOutcome
+			{
+				++ioCalls;
+				auto &x = ioStep.Positions().front().mX;
+				x = 10.0 * x + 1.0;
+				return std::nullopt;
+			});
+		return std::make_unique<StepOperation>(std::move(operation)); }));
+	config.mCapabilities.Add(OrderingFlow(ioTrace, true));
+	return config;
+}
+
+void ExecutionFlow()
+{
+	FlowTrace  firstTrace;
+	FlowTrace  secondTrace;
+	auto	   second = CompileRuntimeScene(OrderingConfig(secondTrace, 3.0), {});
+	const auto checkConstruction = [](const FlowTrace &inTrace)
+	{
+		Check(inTrace.mFactories == std::vector<std::string_view>{"A", "B", "flow"} && inTrace.mAInits == 2 && inTrace.mBInits == 2);
+	};
+	{
+		auto first = CompileRuntimeScene(OrderingConfig(firstTrace, 2.0), {});
+		checkConstruction(firstTrace);
+		checkConstruction(secondTrace);
+		const auto order = first.GetSelections();
+		Check(order.size() == 4 && order[1].mSlot == "flow.a" && order[2].mSlot == "flow.b" && order[3].mSlot == "hibiki.step_flow");
+		Check(order[2].mImplementation == "flow.b.two" && second.GetSelections()[2].mImplementation == "flow.b.three" &&
+			  order[3].mImplementation == "flow.repeat" && !order[3].mReplaced);
+		Check(*ReadHistory(first, 0, "flow.b").mValues == std::vector<double>{0.0, -0.5} &&
+			  *ReadHistory(first, 1, "flow.b").mValues == std::vector<double>{1.0, 0.5});
+		ExpectError<std::out_of_range>([&]
+									   { (void)first.ReadOperationState(0, "flow.unknown"); }, "flow.unknown");
+		ExpectError<std::out_of_range>([&]
+									   { (void)first.ReadOperationState(2, "flow.a"); }, "2");
+
+		auto	   advancing = std::async(std::launch::async, [&]
+										  { return first.AdvanceAllWithReport(StepBy{0.5}); });
+		const auto other = second.AdvanceAll(StepBy{0.5});
+		const auto results = advancing.get();
+		Check(results.size() == 2 && other.size() == 2);
+		for (WorldIndex i = 0; i < results.size(); ++i)
+		{
+			const auto seed = static_cast<double>(i);
+			const auto state = first.ReadState(i);
+			Check(results[i].mAdvance.mWorld == i && results[i].mAdvance.mStatus == AdvanceStatus::Accepted && !results[i].mError);
+			Check(state.mPositions.front().mX == seed * 1000.0 + 212.0 && state.mTime == 0.5 && state.mAcceptedSteps == 1);
+			Check(std::any_cast<int>(first.ReadOperationState(i, "flow.a")) == 1);
+			Check(*ReadHistory(first, i, "flow.b").mValues == std::vector<double>{seed, seed - 0.5, seed * 10.0 + 2.0, state.mPositions.front().mX});
+			Check(other[i].mStatus == AdvanceStatus::Accepted && second.ReadState(i).mPositions.front().mX == seed * 1000.0 + 313.0);
+		}
+		auto copy = ReadHistory(first, 0, "flow.b");
+		copy.mValues->clear();
+		Check(ReadHistory(first, 0, "flow.b").mValues->size() == 4);
+		checkConstruction(firstTrace);
+	}
+	Check(second.AdvanceWithReport(0, StepBy{0.5}).mAdvance.mStatus == AdvanceStatus::Accepted && second.ReadState(0).mPositions.front().mX == 313313.0);
+
+	FlowTrace replacementTrace;
+	auto	  config = OrderingConfig(replacementTrace, 2.0);
+	config.mCapabilities.Replace(OrderingFlow(replacementTrace, false));
+	auto replacement = CompileRuntimeScene(config, {});
+	checkConstruction(replacementTrace);
+	Check(replacement.GetSelections().back().mImplementation == "flow.simple" && replacement.GetSelections().back().mReplaced);
+	Check(replacement.AdvanceWithReport(0, StepBy{0.5}).mAdvance.mStatus == AdvanceStatus::Accepted && replacement.ReadState(0).mPositions.front().mX == 12.0);
+	Check(*ReadHistory(replacement, 0, "flow.b").mValues == std::vector<double>{0.0, -0.5, 12.0});
+}
+
+enum class StepFault
+{
+	None,
+	UpdateException,
+	BadIndex,
+	UnknownInput,
+	ForeignInput,
+	EmptyCode,
+	EmptyMessage
+};
+
+constexpr std::string_view RollbackOperation = "rollback.history";
+
+SceneConfig RollbackConfig(const std::atomic<bool> &inFailClone, StepFault inFault = StepFault::None)
+{
+	auto									  config = MakeConfig(2);
+	const CapabilitySlot<const StepOperation> history("rollback.history");
+	config.mCapabilities.Add(history.Factory("rollback.history.v1", [&inFailClone, inFault]
+											 {
+		auto operation = MakeStepOperation<History>(
+			std::string(RollbackOperation), {{"rollback.scale", 0.0, 4.0}},
+			[](WorldIndex inWorld, const CompiledModel &, const CompiledWorldParameters &)
+			{
+				return History{std::make_shared<std::vector<double>>(1, static_cast<double>(inWorld))};
+			},
+			[&inFailClone](const History &inState)
+			{
+				if (inFailClone.load() && inState.mValues->front() == 1.0)
+					throw std::runtime_error("rollback clone failed");
+				return History{std::make_shared<std::vector<double>>(*inState.mValues)};
+			},
+			[inFault](History &ioHistory, StepContext &ioStep) -> StepOutcome
+			{
+				const auto value = ioStep.Input("rollback.scale").value_or(1.0);
+				const auto duration = ioStep.Duration();
+				const auto previousDuration = ioHistory.mValues->back();
+				ioHistory.mValues->insert(ioHistory.mValues->end(), {value, duration});
+				const auto positions = ioStep.Positions();
+				for (auto &position : positions)
+					position = position + Vec3{value * duration, value, -duration};
+				if (ioStep.World() == 0 && duration == 1.0)
+				{
+					Check(previousDuration != duration);
+					positions.back().mZ = std::numeric_limits<double>::infinity();
+					return StepFailure{"requested_stop", "rollback operation rejected the candidate"};
+				}
+				if (ioStep.World() == 0 && duration == 2.0)
+					positions.back().mZ = std::numeric_limits<double>::infinity();
+				if (ioStep.World() != 1 || duration != 3.0)
+					return std::nullopt;
+
+				switch (inFault)
+				{
+				case StepFault::UnknownInput:
+				case StepFault::ForeignInput:
+					try
+					{
+						(void)ioStep.Input(inFault == StepFault::UnknownInput ? "rollback.unknown" : "hibiki.reference_motion_scale");
+					}
+					catch (const std::logic_error &)
+					{
+					}
+					return std::nullopt;
+				case StepFault::EmptyCode:
+					return StepFailure{"", "reason without a code"};
+				case StepFault::EmptyMessage:
+					return StepFailure{"reason", ""};
+				default:
+					throw std::logic_error("rollback update failed");
+				}
+			});
+		return std::make_unique<StepOperation>(std::move(operation)); }));
+	config.mCapabilities.Add(StepFlowSlot().Factory(
+		"rollback.flow",
+		[inFault](const StepOperation &inOperation)
+		{
+			return std::make_unique<StepFlow>(StepFlow{{std::cref(inOperation), std::cref(ReferencePointOperation())}, [inFault](StepCalls &ioCalls)
+													   {
+														   if (inFault != StepFault::None && ioCalls.World() == 1 && ioCalls.Duration() == 3.0)
+														   {
+															   try
+															   {
+																   ioCalls.Run(inFault == StepFault::BadIndex ? 81 : 0);
+															   }
+															   catch (const std::logic_error &)
+															   {
+																   Check(!ioCalls.Run(1));
+															   }
+															   if (inFault == StepFault::UnknownInput)
+																   throw std::runtime_error("later flow exception");
+															   return;
+														   }
+														   if (!ioCalls.Run(0))
+															   Check(!ioCalls.Run(0));
+													   }});
+		},
+		history));
+	return config;
+}
+
+void WarmRollbackScene(SceneRuntime &ioScene)
+{
+	for (WorldIndex i = 0; i < ioScene.GetWorldCount(); ++i)
+	{
+		const auto report = ioScene.AdvanceWithReport(i, StepBy{0.5});
+		Check(report.mAdvance.mStatus == AdvanceStatus::Accepted && !report.mError);
+		Check(!ioScene.SubmitInput(i, "rollback.scale", 3.0 + static_cast<double>(i)).mError);
+	}
+}
+
+void CheckSameWorld(const SceneRuntime &inScene, const SceneRuntime &inControl, WorldIndex inWorld)
+{
+	Check(SameState(inScene.ReadState(inWorld), inControl.ReadState(inWorld)));
+	Check(*ReadHistory(inScene, inWorld, RollbackOperation).mValues == *ReadHistory(inControl, inWorld, RollbackOperation).mValues);
+}
+
+void Rollback()
+{
+	std::atomic<bool>				 failClone{false};
+	const RuntimeConfig				 runtime{{"rollback.scale", "hibiki.reference_motion_scale"}};
+	const auto						 baseConfig = RollbackConfig(failClone);
+	std::optional<RuntimeDiagnostic> savedError;
+	{
+		auto scene = CompileRuntimeScene(baseConfig, runtime);
+		auto control = CompileRuntimeScene(baseConfig, runtime);
+		WarmRollbackScene(scene);
+		WarmRollbackScene(control);
+		const auto mixed = scene.AdvanceBatchWithReport(std::array<WorldIndex, 2>{1, 0}, StepBy{1.0});
+		Check(mixed.size() == 2 && mixed[0].mAdvance.mWorld == 1 && mixed[0].mAdvance.mStatus == AdvanceStatus::Accepted && !mixed[0].mError);
+		Check(mixed[1].mAdvance.mStatus == AdvanceStatus::Rejected && mixed[1].mAdvance.mReason == AdvanceReason::None &&
+			  mixed[1].mAdvance.mCommittedTime == 0.5 && mixed[1].mAdvance.mAcceptedSteps == 1 &&
+			  SameRequest(mixed[1].mAdvance.mRequest, StepBy{1.0}));
+		CheckDiagnostic(mixed[1].mError, 0, 0.5, 1, RollbackOperation, "requested_stop");
+		savedError = mixed[1].mError;
+		Check(control.Advance(1, StepBy{1.0}).mStatus == AdvanceStatus::Accepted);
+		CheckSameWorld(scene, control, 0);
+		CheckSameWorld(scene, control, 1);
+
+		const auto nonFinite = scene.AdvanceWithReport(0, StepBy{2.0});
+		Check(nonFinite.mAdvance.mStatus == AdvanceStatus::Rejected && nonFinite.mAdvance.mReason == AdvanceReason::StateNotFinite);
+		CheckDiagnostic(nonFinite.mError, 0, 0.5, 1, "world", "world.state_not_finite");
+		CheckSameWorld(scene, control, 0);
+		Check(scene.Advance(0, StepBy{0.25}).mStatus == AdvanceStatus::Accepted);
+		Check(control.Advance(0, StepBy{0.25}).mStatus == AdvanceStatus::Accepted);
+		CheckSameWorld(scene, control, 0);
+	}
+	CheckDiagnostic(savedError, 0, 0.5, 1, RollbackOperation, "requested_stop");
+	Check(savedError->mMessage == "rollback operation rejected the candidate");
+
+	auto control = CompileRuntimeScene(baseConfig, runtime);
+	WarmRollbackScene(control);
+	auto retried = CompileRuntimeScene(baseConfig, runtime);
+	WarmRollbackScene(retried);
+	(void)retried.AdvanceAllWithReport(StepBy{0.25});
+	const auto checkRetry = [&](SceneRuntime &ioScene)
+	{
+		CheckSameWorld(ioScene, control, 0);
+		CheckSameWorld(ioScene, control, 1);
+		const auto results = ioScene.AdvanceAllWithReport(StepBy{0.25});
+		Check(results[0].mAdvance.mStatus == AdvanceStatus::Accepted && !results[0].mError &&
+			  results[1].mAdvance.mStatus == AdvanceStatus::Accepted && !results[1].mError);
+		CheckSameWorld(ioScene, retried, 0);
+		CheckSameWorld(ioScene, retried, 1);
+	};
+
+	for (const bool concurrent : {false, true})
+	{
+		auto config = baseConfig;
+		if (concurrent)
+			config.mCapabilities.Replace(StaticBatchSchedulerPlugin(2));
+		auto scene = CompileRuntimeScene(config, runtime);
+		WarmRollbackScene(scene);
+		failClone.store(true);
+		ExpectError<std::runtime_error>([&]
+										{ (void)scene.AdvanceAllWithReport(StepBy{0.25}); }, "clone failed");
+		failClone.store(false);
+		ExpectError<std::logic_error>([&]
+									  { (void)scene.AdvanceAll(StepBy{3.0}); }, "update failed");
+		checkRetry(scene);
+	}
+	for (const auto mode : {Mode::Throw, Mode::Missing, Mode::SwallowTaskFailure})
+	{
+		auto config = baseConfig;
+		config.mCapabilities.Replace(TestSchedulerPlugin(mode));
+		auto scene = CompileRuntimeScene(config, runtime);
+		WarmRollbackScene(scene);
+		const auto run = [&]
+		{
+			const auto duration = mode == Mode::SwallowTaskFailure ? 3.0 : 0.25;
+			(void)scene.AdvanceBatchWithReport(std::array<WorldIndex, 2>{0, 1}, StepBy{duration});
+		};
+		if (mode == Mode::Throw)
+			ExpectError<std::runtime_error>(run, "test scheduler failed");
+		else
+			ExpectError<std::logic_error>(run, mode == Mode::Missing ? "did not complete task: 0" : "did not complete task: 1");
+		checkRetry(scene);
+	}
+
+	const std::array faults{
+		std::pair{StepFault::UpdateException, "update failed"}, std::pair{StepFault::BadIndex, "81"},
+		std::pair{StepFault::UnknownInput, "rollback.unknown"}, std::pair{StepFault::ForeignInput, "hibiki.reference_motion_scale"},
+		std::pair{StepFault::EmptyCode, "code and message"}, std::pair{StepFault::EmptyMessage, "code and message"}};
+	for (const auto &[fault, message] : faults)
+	{
+		auto scene = CompileRuntimeScene(RollbackConfig(failClone, fault), runtime);
+		WarmRollbackScene(scene);
+		ExpectError<std::logic_error>([&]
+									  { (void)scene.AdvanceWithReport(1, StepBy{3.0}); }, message);
+		ExpectError<std::logic_error>([&]
+									  { (void)scene.AdvanceAllWithReport(StepBy{3.0}); }, message);
+		checkRetry(scene);
+	}
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -407,6 +905,12 @@ int main(int argc, char **argv)
 			Advancement();
 		else if (test == "scheduler")
 			Scheduling();
+		else if (test == "inputs")
+			Inputs();
+		else if (test == "flow")
+			ExecutionFlow();
+		else if (test == "rollback")
+			Rollback();
 		else
 			return 2;
 		return 0;

@@ -2,16 +2,21 @@
 
 #include <HibikiPhysics/Math.h>
 #include <HibikiPhysics/Plugin.h>
+#include <any>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 namespace HibikiPhysics
 {
 struct SceneConfig;
+struct RuntimeConfig;
 struct ModelConfig;
 struct WorldParameters;
 
@@ -74,6 +79,29 @@ struct AdvanceResult
 	AdvanceReason  mReason;
 };
 
+struct RuntimeDiagnostic
+{
+	// World boundary at the start of the input submission or attempted step.
+	WorldIndex	  mWorld;
+	double		  mBoundaryTime;
+	std::uint64_t mAcceptedSteps;
+	std::string	  mSource;
+	std::string	  mCode;
+	std::string	  mMessage;
+};
+
+struct InputResult
+{
+	std::optional<RuntimeDiagnostic> mError;
+};
+
+struct AdvanceReport
+{
+	// The diagnostic owns its strings and is present for every rejection.
+	AdvanceResult					 mAdvance;
+	std::optional<RuntimeDiagnostic> mError;
+};
+
 // Serialize calls to the same scene. Independent scenes can run concurrently.
 // A moved-from scene may only be assigned to or destroyed.
 class SceneRuntime final
@@ -97,6 +125,15 @@ class SceneRuntime final
 	std::vector<AdvanceResult> AdvanceAll(AdvanceRequest inRequest);
 	std::vector<AdvanceResult> AdvanceBatch(std::span<const WorldIndex> inSelection, AdvanceRequest inRequest);
 
+	// A legal value replaces the pending value for the next accepted step.
+	[[nodiscard]] InputResult SubmitInput(WorldIndex inWorld, std::string_view inChannel, double inValue);
+	// Returns a plugin-defined clone of the last accepted state.
+	[[nodiscard]] std::any ReadOperationState(WorldIndex inWorld, std::string_view inOperation) const;
+
+	AdvanceReport			   AdvanceWithReport(WorldIndex inWorld, AdvanceRequest inRequest);
+	std::vector<AdvanceReport> AdvanceAllWithReport(AdvanceRequest inRequest);
+	std::vector<AdvanceReport> AdvanceBatchWithReport(std::span<const WorldIndex> inSelection, AdvanceRequest inRequest);
+
 	void RequestModelChange(const ModelConfig &) const;
 	void RequestParameterChange(WorldIndex inWorld, const WorldParameters &) const;
 
@@ -105,5 +142,6 @@ class SceneRuntime final
 	std::unique_ptr<Impl> mImpl;
 	explicit SceneRuntime(std::unique_ptr<Impl> inImpl) noexcept;
 	friend SceneRuntime CompileScene(const SceneConfig &);
+	friend SceneRuntime CompileRuntimeScene(const SceneConfig &, const RuntimeConfig &);
 };
 } // namespace HibikiPhysics

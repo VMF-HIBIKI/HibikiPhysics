@@ -25,3 +25,8 @@ add_test(NAME consumer.single_world COMMAND hibiki_single_world_example)
 add_executable(hibiki_world_batch_example WorldBatch.cpp)
 target_link_libraries(hibiki_world_batch_example PRIVATE hibiki::physics)
 add_test(NAME consumer.world_batch COMMAND hibiki_world_batch_example)
+
+add_executable(hibiki_external_plugin_example ExternalPlugin.cpp)
+target_link_libraries(hibiki_external_plugin_example PRIVATE hibiki::physics)
+add_test(NAME consumer.external_plugin.stop COMMAND hibiki_external_plugin_example stop)
+add_test(NAME consumer.external_plugin.continue COMMAND hibiki_external_plugin_example continue)
