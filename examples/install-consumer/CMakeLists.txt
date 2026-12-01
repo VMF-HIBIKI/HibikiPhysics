@@ -47,3 +47,7 @@ else()
     target_compile_options(hibiki_urdf_example PRIVATE -Wall -Wextra -Werror)
 endif()
 add_test(NAME consumer.urdf_subset COMMAND hibiki_urdf_example)
+
+add_executable(hibiki_world_snapshot_example WorldSnapshot.cpp)
+target_link_libraries(hibiki_world_snapshot_example PRIVATE hibiki::physics)
+add_test(NAME consumer.world_snapshot COMMAND hibiki_world_snapshot_example)

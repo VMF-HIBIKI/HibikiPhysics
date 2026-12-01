@@ -108,8 +108,8 @@ struct SceneShells
 class SceneRoot final : public Plugin
 {
   public:
-	SceneRoot(std::span<const ScenePluginConfig> inPlugins, bool inRequireFlow)
-		: mPlugins(inPlugins), mRequireFlow(inRequireFlow) {}
+	SceneRoot(std::span<const ScenePluginConfig> inPlugins, bool inRequireFlow, bool inSnapshot)
+		: mPlugins(inPlugins), mRequireFlow(inRequireFlow), mSnapshot(inSnapshot) {}
 
 	void Declare(Dependencies &outDependencies) const override
 	{
@@ -118,6 +118,8 @@ class SceneRoot final : public Plugin
 			outDependencies.Require<const Plugin>(spec.mSlot);
 		if (mRequireFlow)
 			StepFlowSlot().Declare(outDependencies);
+		if (mSnapshot)
+			SnapshotSlot().Declare(outDependencies);
 	}
 
   private:
@@ -125,6 +127,7 @@ class SceneRoot final : public Plugin
 
 	std::span<const ScenePluginConfig> mPlugins;
 	bool							   mRequireFlow;
+	bool							   mSnapshot;
 };
 } // namespace
 
@@ -136,13 +139,18 @@ CapabilityConfig DefaultSceneCapabilities()
 	return capabilities;
 }
 
-std::unique_ptr<SceneRuntime::Impl> SceneRuntime::Impl::Compile(const SceneConfig &inConfig, const RuntimeConfig *inRuntime)
+std::unique_ptr<SceneRuntime::Impl> SceneRuntime::Impl::Compile(const SceneConfig &inConfig, const RuntimeConfig *inRuntime, const SnapshotOptions *inOptions)
 {
-	auto	   config = inConfig;
-	const auto runtime = inRuntime != nullptr ? *inRuntime : RuntimeConfig{};
+	auto								 config = inConfig;
+	const auto							 runtime = inRuntime != nullptr ? *inRuntime : RuntimeConfig{};
+	const std::optional<SnapshotOptions> options = inOptions ? std::optional(*inOptions) : std::nullopt;
 	ValidateStructure(config);
-	auto parameters = CompileReferencePoints(config);
-	auto impl = std::make_unique<SceneRuntime::Impl>(CompiledModel{std::move(config.mModel.mReferenceVelocities)}, std::move(parameters));
+	auto						   parameters = CompileReferencePoints(config);
+	std::vector<std::vector<Vec3>> initialPositions;
+	initialPositions.reserve(config.mWorlds.size());
+	for (auto &world : config.mWorlds)
+		initialPositions.push_back(std::move(world.mInitialPositions));
+	auto impl = std::make_unique<SceneRuntime::Impl>(CompiledModel{std::move(config.mModel.mReferenceVelocities)}, std::move(parameters), std::move(initialPositions));
 
 	SceneShells shells;
 	shells.mEntries.reserve(config.mPlugins.size());
@@ -157,18 +165,28 @@ std::unique_ptr<SceneRuntime::Impl> SceneRuntime::Impl::Compile(const SceneConfi
 		capabilities.Add(detail::SceneMountAdapter::Register(spec, shell));
 	}
 
-	SceneRoot root(config.mPlugins, inRuntime != nullptr);
+	if (options)
+	{
+		capabilities.Add(CpuSnapshotPlugin());
+		if (options->mReplacement)
+		{
+			if (options->mReplacement->GetSlot() != "hibiki.snapshot")
+				throw std::invalid_argument("Snapshot replacement must implement hibiki.snapshot");
+			capabilities.Replace(*options->mReplacement);
+		}
+	}
+	SceneRoot root(config.mPlugins, inRuntime != nullptr, options.has_value());
 	impl->mContext = capabilities.Mount(root);
 	impl->mScheduler = &BatchSchedulerSlot().Get(*impl->mContext);
 	const auto &flow = inRuntime != nullptr ? StepFlowSlot().Get(*impl->mContext) : detail::ReferenceStepFlow();
 	impl->mFlow.emplace(flow, runtime.mEnabledInputs);
 	impl->mWorlds.reserve(config.mWorlds.size());
 	for (WorldIndex i = 0; i < config.mWorlds.size(); ++i)
+		impl->mWorlds.push_back({impl->InitialState(i), impl->mModel, impl->mParameters[i]});
+	if (options)
 	{
-		detail::WorldRecord world{impl->mModel, impl->mParameters[i], WorldState{std::move(config.mWorlds[i].mInitialPositions)}, {}, {}};
-		world.mOperationStates = impl->mFlow->Initialize(world, i);
-		world.mPendingInputs.resize(impl->mFlow->mEnabledInputs.size());
-		impl->mWorlds.push_back(std::move(world));
+		impl->mArchive = &SnapshotSlot().Get(*impl->mContext);
+		impl->FreezeManifest(*options, runtime);
 	}
 	return impl;
 }
@@ -181,5 +199,10 @@ SceneRuntime CompileScene(const SceneConfig &inConfig)
 SceneRuntime CompileRuntimeScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime)
 {
 	return SceneRuntime(SceneRuntime::Impl::Compile(inConfig, &inRuntime));
+}
+
+SceneRuntime CompileSnapshotScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime, const SnapshotOptions &inOptions)
+{
+	return SceneRuntime(SceneRuntime::Impl::Compile(inConfig, &inRuntime, &inOptions));
 }
 } // namespace HibikiPhysics

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <HibikiPhysics/StepFlow.h>
+#include <HibikiPhysics/Snapshot.h>
 #include <HibikiPhysics/BatchScheduler.h>
 #include <functional>
 #include <memory>
@@ -55,4 +56,5 @@ struct RuntimeConfig
 };
 
 [[nodiscard]] SceneRuntime CompileRuntimeScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime);
+[[nodiscard]] SceneRuntime CompileSnapshotScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime, const SnapshotOptions &inOptions = {});
 } // namespace HibikiPhysics

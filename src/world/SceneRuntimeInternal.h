@@ -1,6 +1,7 @@
 #pragma once
 
 #include <HibikiPhysics/StepFlow.h>
+#include <HibikiPhysics/Snapshot.h>
 #include <cmath>
 #include <map>
 
@@ -10,14 +11,20 @@ class BatchScheduler;
 
 namespace detail
 {
-struct WorldRecord
+struct WorldReplacement
 {
-	const CompiledModel				  &mModel;
-	const CompiledWorldParameters	  &mParameters;
 	WorldState						   mState;
 	std::vector<std::any>			   mOperationStates;
 	std::vector<std::optional<double>> mPendingInputs;
 };
+
+struct WorldRecord : WorldReplacement
+{
+	const CompiledModel			  &mModel;
+	const CompiledWorldParameters &mParameters;
+};
+
+void CommitReplacement(WorldRecord &ioWorld, WorldReplacement &ioReplacement) noexcept;
 
 struct AdvanceCandidate
 {
@@ -29,6 +36,9 @@ struct AdvanceCandidate
 
 struct OperationLayout
 {
+	const auto													  &Name() const noexcept { return mOperation.mName; }
+	const auto													  &Inputs() const noexcept { return mOperation.mInputs; }
+	const auto													  &Codec() const noexcept { return mOperation.mCodec; }
 	const StepOperation											  &mOperation;
 	std::map<std::string, std::optional<std::size_t>, std::less<>> mInputs;
 };
@@ -44,7 +54,7 @@ struct FlowLayout
 {
 	FlowLayout(const StepFlow &inFlow, std::span<const std::string> inEnabledInputs);
 
-	[[nodiscard]] std::vector<std::any> Initialize(const WorldRecord &inWorld, WorldIndex inIndex) const;
+	[[nodiscard]] std::vector<std::any> Initialize(WorldIndex inIndex, const CompiledModel &inModel, const CompiledWorldParameters &inParameters) const;
 	[[nodiscard]] std::vector<std::any> Clone(const WorldRecord &inWorld) const;
 	[[nodiscard]] std::any				ReadState(const WorldRecord &inWorld, std::string_view inOperation) const;
 
@@ -68,20 +78,24 @@ void			 CommitAdvance(WorldRecord &ioWorld, AdvanceCandidate &ioCandidate) noexc
 
 struct SceneRuntime::Impl
 {
-	Impl(CompiledModel inModel, std::vector<CompiledWorldParameters> inParameters)
-		: mModel(std::move(inModel)), mParameters(std::move(inParameters)) {}
+	Impl(CompiledModel inModel, std::vector<CompiledWorldParameters> inParameters, std::vector<std::vector<Vec3>> inInitialPositions)
+		: mModel(std::move(inModel)), mParameters(std::move(inParameters)), mInitialPositions(std::move(inInitialPositions)) {}
 	~Impl()
 	{
 		while (!mWorlds.empty())
 			mWorlds.pop_back();
 	}
 
-	static std::unique_ptr<Impl> Compile(const SceneConfig &inConfig, const RuntimeConfig *inRuntime);
+	static std::unique_ptr<Impl> Compile(const SceneConfig &inConfig, const RuntimeConfig *inRuntime, const SnapshotOptions *inOptions = nullptr);
 
 	const CompiledModel						   mModel;
 	const std::vector<CompiledWorldParameters> mParameters;
+	const std::vector<std::vector<Vec3>>	   mInitialPositions;
 	std::unique_ptr<PluginContext>			   mContext;
 	const BatchScheduler					  *mScheduler = nullptr;
+	const SnapshotArchive					  *mArchive = nullptr;
+	std::optional<SnapshotManifest>			   mManifest;
+	std::optional<std::string>				   mUnsupportedParticipant;
 	std::optional<const detail::FlowLayout>	   mFlow;
 	std::vector<detail::WorldRecord>		   mWorlds;
 
@@ -89,6 +103,9 @@ struct SceneRuntime::Impl
 	[[nodiscard]] std::vector<WorldIndex> Select(std::span<const WorldIndex> inSelection) const;
 	[[nodiscard]] std::vector<WorldIndex> SelectAll() const;
 
+	detail::WorldReplacement InitialState(WorldIndex inWorld) const;
+	void					 FreezeManifest(const SnapshotOptions &inOptions, const RuntimeConfig &inRuntime);
+	std::vector<WorldIndex>	 SelectSnapshot(std::span<const WorldIndex> inSelection) const;
 	template <class Result>
 	Result AdvanceOne(WorldIndex inWorld, AdvanceRequest inRequest);
 	template <class Result>

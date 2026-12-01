@@ -119,6 +119,7 @@ class CapabilityRegistration
 	using Binder = std::function<std::any(PluginContext &)>;
 
   public:
+	[[nodiscard]] std::string_view GetSlot() const noexcept { return mCapability; }
 	template <class Protocol>
 	CapabilityRegistration(std::string inCapability, std::string inImplementation, Protocol &ioProvider)
 		: CapabilityRegistration(std::move(inCapability), std::move(inImplementation), typeid(decltype(std::ref(ioProvider))),

@@ -1,0 +1,11 @@
+file(STRINGS "${IDENTITY_DIR}/objects.txt" objects)
+list(SORT objects)
+set(material "${TOOLCHAIN}")
+foreach(object IN LISTS objects)
+	file(SHA256 "${object}" hash)
+	string(APPEND material "\n${hash}")
+endforeach()
+string(SHA256 identity "${material}")
+string(REGEX REPLACE "(..)" "std::byte{0x\\1}," bytes "${identity}")
+file(WRITE "${IDENTITY_DIR}/BuildIdentity.cpp"
+	"#include <array>\n#include <cstddef>\nnamespace HibikiPhysics::detail { std::array<std::byte, 32> LibraryBuildIdentity() noexcept { return {${bytes}}; } }\n")
