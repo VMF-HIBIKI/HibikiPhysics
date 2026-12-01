@@ -48,7 +48,7 @@ try {
             "-DCMAKE_PREFIX_PATH=$repository/install/$preset")
         if ($preset -eq 'windows-msvc') { $arguments += '-DHIBIKI_COMPILER=msvc' }
         if ($preset -eq 'windows-asan') {
-            $arguments += @('-DHIBIKI_ASAN=ON','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL','-DCMAKE_CXX_FLAGS=/fsanitize=address')
+            $arguments += @('-DHIBIKI_ASAN=ON','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL','-DCMAKE_CXX_FLAGS=/EHsc /fsanitize=address')
         }
         Invoke-Checked $cmake $arguments (Join-Path $reportRoot "$preset-consumer-configure.log")
         Invoke-Checked $cmake @('--build',$consumerBuild) (Join-Path $reportRoot "$preset-consumer-build.log")
