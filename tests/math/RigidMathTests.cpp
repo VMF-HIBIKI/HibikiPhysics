@@ -3,8 +3,10 @@
 #include <Eigen/Geometry>
 #include <gtest/gtest.h>
 #include <cmath>
+#include <format>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 
 namespace
@@ -131,5 +133,85 @@ TEST(RigidMath, RejectsInvalidRotationsAndPositions)
 		EXPECT_THROW((void)Quat::FromAxisAngle({1, 0, 0}, bad), std::invalid_argument);
 		EXPECT_THROW((void)Transform({bad, 0, 0}, {}), std::invalid_argument);
 	}
+}
+
+Eigen::Matrix3d ToEigen(const Mat3 &matrix)
+{
+	return Eigen::Map<const Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>(matrix.mElements.data());
+}
+
+TEST(RigidMath, MatrixAlgebraAndSkewMatchEigen)
+{
+	const Mat3			  a = Mat3::FromColumns({1, 6, 4}, {-2, 0.3, 1}, {-5, 2, 0.5});
+	const Mat3			  b = Mat3::FromColumns({-1, 4, 0.6}, {0, 7, -2}, {1, 2, -3});
+	const Eigen::Matrix3d ea = ToEigen(a), eb = ToEigen(b);
+	const auto			  expect = [](const Mat3 &actual, const Eigen::Matrix3d &expected)
+	{
+		EXPECT_LE((ToEigen(actual) - expected).cwiseAbs().maxCoeff(), Tolerance);
+	};
+	expect({}, Eigen::Matrix3d::Zero());
+	expect(Mat3::Identity(), Eigen::Matrix3d::Identity());
+	expect(Mat3::Diagonal({2, 3, -4}), Eigen::Vector3d(2, 3, -4).asDiagonal());
+	expect(a + b, ea + eb);
+	expect(a - b, ea - eb);
+	expect(a * b, ea * eb);
+	expect(b * a, eb * ea);
+	expect(a.Transpose(), ea.transpose());
+	expect(2.5 * a, ea * 2.5);
+	EXPECT_NEAR(a.Trace(), ea.trace(), Tolerance);
+	EXPECT_NEAR(a.Determinant(), ea.determinant(), Tolerance);
+	const Vec3			  v{0.8, -1.5, 0.7}, w{2, -1, 6};
+	const Eigen::Vector3d ev(v.mX, v.mY, v.mZ), ew(w.mX, w.mY, w.mZ);
+	ExpectVector(a * v, ea * ev);
+	ExpectVector(Skew(v) * w, ev.cross(ew));
+}
+
+TEST(RigidMath, SO3MapsMatchEigenIncludingSmallAnglesAndHalfTurns)
+{
+	constexpr double					   pi = std::numbers::pi;
+	std::mt19937						   random(73);
+	std::uniform_real_distribution<double> coordinate(-1, 1);
+	double								   matrixError = 0, vectorError = 0;
+	for (int sample = 0; sample < 24; ++sample)
+	{
+		const Eigen::Vector3d axis = Eigen::Vector3d(coordinate(random), coordinate(random), coordinate(random)).normalized();
+		for (double angle : {0., 1e-12, 0.999e-4, 1.001e-4, 0.2, 1.7, pi - 1e-9, pi, pi + 1e-9})
+		{
+			const Vec3				 vector{angle * axis.x(), angle * axis.y(), angle * axis.z()};
+			const Mat3				 rotation = Exp(vector);
+			const Eigen::Quaterniond expected(Eigen::AngleAxisd(angle, axis));
+			const Eigen::Matrix3d	 matrix = expected.toRotationMatrix();
+			const auto				 q = Quat::FromWXYZ({expected.w(), expected.x(), expected.y(), expected.z()});
+			const auto				 neg = Quat::FromWXYZ({-expected.w(), -expected.x(), -expected.y(), -expected.z()});
+			for (const Mat3 &actual : {rotation, ToMat3(q), ToMat3(neg), ToMat3(ToQuat(rotation)), Exp(Log(rotation))})
+				matrixError = std::max(matrixError, (ToEigen(actual) - matrix).cwiseAbs().maxCoeff());
+			const auto logged = Log(rotation);
+			EXPECT_LE(logged.Length(), pi + Tolerance);
+			if (angle < pi - 1e-8)
+				vectorError = std::max(vectorError, (Eigen::Vector3d(logged.mX, logged.mY, logged.mZ) - angle * axis).norm());
+		}
+	}
+	EXPECT_LE(matrixError, Tolerance);
+	EXPECT_LE(vectorError, Tolerance);
+	RecordProperty("max_matrix_error", std::format("{:.15g}", matrixError));
+	RecordProperty("max_log_vector_error", std::format("{:.15g}", vectorError));
+	EXPECT_EQ(Exp({}).mElements, Mat3::Identity().mElements);
+	ExpectVector(Log(Mat3::Diagonal({-1, 1, -1})), {0, pi, 0});
+	const auto qx = Quat::FromAxisAngle({1, 0, 0}, 0.8), qy = Quat::FromAxisAngle({0, 1, 0}, -0.6);
+	EXPECT_LE((ToEigen(ToMat3(qx * qy)) - ToEigen(ToMat3(qx)) * ToEigen(ToMat3(qy))).cwiseAbs().maxCoeff(), Tolerance);
+}
+
+TEST(RigidMath, RejectsImproperAndNonFiniteSO3Inputs)
+{
+	const double nan = std::numeric_limits<double>::quiet_NaN();
+	const double inf = std::numeric_limits<double>::infinity();
+	const double max = std::numeric_limits<double>::max();
+	for (const Mat3 &bad : {Mat3{}, Mat3::Diagonal({-1, 1, 1}), Mat3::Diagonal({1.0001, 1, 1}), Mat3::Diagonal({nan, 1, 1}), Mat3::Diagonal({max, max, max})})
+	{
+		EXPECT_THROW((void)ToQuat(bad), std::invalid_argument);
+		EXPECT_THROW((void)Log(bad), std::invalid_argument);
+	}
+	for (Vec3 vector : {Vec3{nan, 0, 0}, Vec3{inf, 0, 0}, Vec3{max, max, 0}})
+		EXPECT_THROW((void)Exp(vector), std::invalid_argument);
 }
 } // namespace

@@ -70,6 +70,10 @@ target_sources(hibiki_physics PRIVATE src/geometry/BatchedOverlap.cpp)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_physics PRIVATE src/geometry/FilteredSpatialIndex.cpp)
 target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp)
+target_sources(hibiki_physics PRIVATE
+	src/dynamics/RigidBody.cpp
+	src/dynamics/FreeRigidPotential.cpp
+	src/solver/FreeRigidNewton.cpp)
 
 if(BUILD_TESTING)
 	add_executable(hibiki_stackless_traversal tests/spatial/StacklessTraversal.cpp)
@@ -110,6 +114,10 @@ if(HIBIKI_BUILD_ACCEPTANCE)
 	hibiki_dependency_options()
 	include(FetchContent)
 	FetchContent_MakeAvailable(googletest eigen spdlog benchmark)
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+		# Read the UTF-8 test dependencies consistently on localized Windows installations.
+		add_compile_options(/utf-8)
+	endif()
 	add_executable(hibiki_scheduler_benchmark benchmarks/BatchScheduler.cpp)
 	target_link_libraries(hibiki_scheduler_benchmark PRIVATE hibiki::physics benchmark::benchmark_main)
 	if(BUILD_TESTING)
@@ -118,4 +126,5 @@ if(HIBIKI_BUILD_ACCEPTANCE)
 	endif()
 	add_subdirectory(tests/toolchain)
 	add_subdirectory(tests/math)
+	add_subdirectory(tests/dynamics)
 endif()
