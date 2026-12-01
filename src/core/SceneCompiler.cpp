@@ -1,4 +1,5 @@
 #include <HibikiPhysics/Scene.h>
+#include <HibikiPhysics/DomainRandomizationProtocol.h>
 #include "../world/SceneRuntimeInternal.h"
 
 namespace HibikiPhysics
@@ -131,6 +132,7 @@ CapabilityConfig DefaultSceneCapabilities()
 {
 	CapabilityConfig capabilities;
 	capabilities.Add(SequentialBatchSchedulerPlugin());
+	capabilities.Add(IdentityDomainRandomizationPlugin());
 	return capabilities;
 }
 
