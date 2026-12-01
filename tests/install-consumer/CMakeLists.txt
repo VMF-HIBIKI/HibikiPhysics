@@ -150,3 +150,17 @@ add_executable(hibiki_narrow_phase_consumer NarrowPhase.cpp)
 target_link_libraries(hibiki_narrow_phase_consumer PRIVATE hibiki::physics)
 add_test(NAME collision.pipeline COMMAND hibiki_narrow_phase_consumer pipeline)
 add_test(NAME collision.plugin COMMAND hibiki_narrow_phase_consumer plugin)
+
+find_package(Python3 3.10 COMPONENTS Interpreter REQUIRED)
+add_executable(hibiki_visualization_tests Visualization.cpp)
+target_link_libraries(hibiki_visualization_tests PRIVATE hibiki::physics)
+foreach(case IN ITEMS geometry shape_validation mesh_snapshot pose filter retention validation schema scopes replace io boundary)
+    add_test(NAME visualization.${case} COMMAND hibiki_visualization_tests ${case})
+endforeach()
+add_test(NAME visualization.roundtrip COMMAND Python3::Interpreter
+    "${CMAKE_CURRENT_SOURCE_DIR}/visualization_roundtrip.py" roundtrip $<TARGET_FILE:hibiki_visualization_tests>)
+add_test(NAME visualization.external COMMAND Python3::Interpreter
+    "${CMAKE_CURRENT_SOURCE_DIR}/visualization_roundtrip.py" external $<TARGET_FILE:hibiki_visualization_example>)
+add_test(NAME visualization.optimized_rejection COMMAND Python3::Interpreter -O
+    "${CMAKE_CURRENT_SOURCE_DIR}/visualization_roundtrip.py" optimized_rejection
+    $<TARGET_FILE:hibiki_visualization_tests> $<TARGET_FILE:hibiki_visualization_example>)

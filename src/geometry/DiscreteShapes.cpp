@@ -84,13 +84,13 @@ Triangle::Triangle(Vec3 inA, Vec3 inB, Vec3 inC) : mVertices{inA, inB, inC}
 	ValidateTriangle(mVertices);
 }
 
-TriangleMesh::TriangleMesh(std::vector<Vec3> inVertices, std::vector<Face> inFaces)
-	: mData(std::make_shared<const Data>(std::move(inVertices), std::move(inFaces)))
+TriangleMesh::TriangleMesh(const std::vector<Vec3> &inVertices, const std::vector<Face> &inFaces)
+	: mData(std::make_shared<const Data>(inVertices, inFaces))
 {
 }
 
-TriangleMesh::Data::Data(std::vector<Vec3> inVertices, std::vector<Face> inFaces)
-	: mVertices(std::move(inVertices)), mFaces(std::move(inFaces))
+TriangleMesh::Data::Data(const std::vector<Vec3> &inVertices, const std::vector<Face> &inFaces)
+	: mVertices(inVertices), mFaces(inFaces)
 {
 	if (mFaces.empty())
 		throw std::invalid_argument("Expected at least one indexed triangle");

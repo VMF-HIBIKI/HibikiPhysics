@@ -37,6 +37,10 @@ else()
 endif()
 
 add_library(hibiki_physics STATIC src/BuildInfo.cpp src/Plugin.cpp src/geometry/Geometry.cpp src/math/Math.cpp)
+target_sources(hibiki_physics PRIVATE
+	src/visualization/Visualization.cpp
+	src/visualization/MemoryVisualizationSink.cpp
+	src/visualization/JsonlVisualizationSink.cpp)
 target_sources(hibiki_physics PRIVATE src/geometry/StacklessSpatialIndex.cpp)
 add_library(hibiki::physics ALIAS hibiki_physics)
 target_sources(hibiki_physics PRIVATE src/geometry/MortonSpatialIndex.cpp)
