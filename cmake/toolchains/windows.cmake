@@ -29,14 +29,16 @@ set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES
 	"${msvc_path}/include;${sdk_path}/Include/${sdk_version}/ucrt;${sdk_path}/Include/${sdk_version}/shared;${sdk_path}/Include/${sdk_version}/um;${sdk_path}/Include/${sdk_version}/winrt")
 set(CMAKE_C_STANDARD_INCLUDE_DIRECTORIES "${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES}")
 set(system_link_paths "/LIBPATH:\"${msvc_path}/lib/x64\" /LIBPATH:\"${sdk_path}/Lib/${sdk_version}/ucrt/x64\" /LIBPATH:\"${sdk_path}/Lib/${sdk_version}/um/x64\"")
-set(CMAKE_EXE_LINKER_FLAGS "${system_link_paths}" CACHE STRING "Selected system libraries" FORCE)
+set(runtime_link_flags "${system_link_paths}")
 if(HIBIKI_ASAN)
 	set(CMAKE_CXX_FLAGS_DEBUG "/Od /Ob0 /Zi" CACHE STRING "ASan debug flags" FORCE)
 	get_filename_component(llvm_bin "${clang-cl_path}" DIRECTORY)
 	get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
 	set(asan_runtime "${llvm_root}/lib/clang/22/lib/windows")
 	set(ENV{PATH} "${asan_runtime};${llvm_bin};$ENV{PATH}")
-	set(CMAKE_EXE_LINKER_FLAGS
-		"/LIBPATH:\"${asan_runtime}\" ${system_link_paths} \"${asan_runtime}/clang_rt.asan_dynamic-x86_64.lib\" /wholearchive:\"${asan_runtime}/clang_rt.asan_dynamic_runtime_thunk-x86_64.lib\""
-		CACHE STRING "LLVM ASan runtime linkage" FORCE)
+	set(runtime_link_flags
+		"/LIBPATH:\"${asan_runtime}\" ${system_link_paths} \"${asan_runtime}/clang_rt.asan_dynamic-x86_64.lib\" /wholearchive:\"${asan_runtime}/clang_rt.asan_dynamic_runtime_thunk-x86_64.lib\"")
 endif()
+foreach(kind IN ITEMS EXE SHARED)
+	set(CMAKE_${kind}_LINKER_FLAGS "${runtime_link_flags}" CACHE STRING "Selected system and runtime libraries" FORCE)
+endforeach()

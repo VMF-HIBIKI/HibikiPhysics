@@ -19,6 +19,7 @@ HibikiPhysics 是一个使用 C++20 编写的三维刚体物理引擎。
 - [项目路线图](docs/roadmap.zh-CN.md)
 - [架构说明](docs/architecture.zh-CN.md)
 - [读取可视化采集文件](docs/visualization/jsonl.zh-CN.md)
+- [本地 Python 实验](docs/python-experiments.zh-CN.md)
 - [开发环境](docs/environment/prepare.zh-CN.md)
 - [验收记录](docs/environment/acceptance.zh-CN.md)
 - [贡献指南](CONTRIBUTING.zh-CN.md)

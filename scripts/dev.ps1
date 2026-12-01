@@ -72,7 +72,7 @@ try {
             Invoke-VerificationStep 'quality' { & "$PSScriptRoot/environment/Check.ps1" }
             Invoke-VerificationStep 'doctor-regressions' { & "$repository/tests/environment/doctor.tests.ps1" }
             $testDirectory = Join-Path $reportDirectory ('pytest-' + [Guid]::NewGuid().ToString('N'))
-            $pythonArguments = @('-m','pytest','tests/environment','--basetemp',$testDirectory,'-q',"--junitxml=$reportDirectory/python-acceptance.xml")
+            $pythonArguments = @('-m','pytest','tests/environment','tests/python','--basetemp',$testDirectory,'-q',"--junitxml=$reportDirectory/python-acceptance.xml")
             if ($RequireWarp) { $pythonArguments += 'tests/toolchain/test_warp.py' }
             Invoke-VerificationStep 'python-and-environment' { & $environment.paths.python @pythonArguments }
             if ($WithEditor) { Invoke-VerificationStep 'editor' { & "$PSScriptRoot/environment/VerifyEditor.ps1" } }

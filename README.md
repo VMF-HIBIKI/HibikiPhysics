@@ -19,6 +19,7 @@ Development environment and build validation are complete. Development is tracke
 - [Roadmap](docs/roadmap.md)
 - [Architecture](docs/architecture.md)
 - [Reading a visualization capture](docs/visualization/jsonl.md)
+- [Local Python experiments](docs/python-experiments.md)
 - [Development environment](docs/environment/prepare.md)
 - [Acceptance record](docs/environment/acceptance.md)
 - [Contributing](CONTRIBUTING.md)
