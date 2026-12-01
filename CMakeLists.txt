@@ -77,6 +77,7 @@ add_custom_command(OUTPUT "${identity_dir}/BuildIdentity.cpp"
 	VERBATIM)
 add_library(hibiki_physics STATIC $<TARGET_OBJECTS:hibiki_objects> "${identity_dir}/BuildIdentity.cpp")
 add_library(hibiki::physics ALIAS hibiki_physics)
+target_sources(hibiki_objects PRIVATE src/JointActuatorProtocol.cpp)
 set_target_properties(hibiki_physics PROPERTIES EXPORT_NAME physics)
 target_compile_features(hibiki_physics PUBLIC cxx_std_20)
 target_include_directories(hibiki_physics PUBLIC
