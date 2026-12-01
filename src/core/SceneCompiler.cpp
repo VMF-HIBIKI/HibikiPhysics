@@ -107,19 +107,23 @@ struct SceneShells
 class SceneRoot final : public Plugin
 {
   public:
-	explicit SceneRoot(std::span<const ScenePluginConfig> inPlugins) : mPlugins(inPlugins) {}
+	SceneRoot(std::span<const ScenePluginConfig> inPlugins, bool inRequireFlow)
+		: mPlugins(inPlugins), mRequireFlow(inRequireFlow) {}
 
 	void Declare(Dependencies &outDependencies) const override
 	{
 		BatchSchedulerSlot().Declare(outDependencies);
 		for (const auto &spec : mPlugins)
 			outDependencies.Require<const Plugin>(spec.mSlot);
+		if (mRequireFlow)
+			StepFlowSlot().Declare(outDependencies);
 	}
 
   private:
 	void OnMount(PluginContext &) override {}
 
 	std::span<const ScenePluginConfig> mPlugins;
+	bool							   mRequireFlow;
 };
 } // namespace
 
@@ -130,9 +134,10 @@ CapabilityConfig DefaultSceneCapabilities()
 	return capabilities;
 }
 
-SceneRuntime CompileScene(const SceneConfig &inConfig)
+std::unique_ptr<SceneRuntime::Impl> SceneRuntime::Impl::Compile(const SceneConfig &inConfig, const RuntimeConfig *inRuntime)
 {
-	auto config = inConfig;
+	auto	   config = inConfig;
+	const auto runtime = inRuntime != nullptr ? *inRuntime : RuntimeConfig{};
 	ValidateStructure(config);
 	auto parameters = CompileReferencePoints(config);
 	auto impl = std::make_unique<SceneRuntime::Impl>(CompiledModel{std::move(config.mModel.mReferenceVelocities)}, std::move(parameters));
@@ -150,12 +155,29 @@ SceneRuntime CompileScene(const SceneConfig &inConfig)
 		capabilities.Add(detail::SceneMountAdapter::Register(spec, shell));
 	}
 
-	SceneRoot root(config.mPlugins);
+	SceneRoot root(config.mPlugins, inRuntime != nullptr);
 	impl->mContext = capabilities.Mount(root);
 	impl->mScheduler = &BatchSchedulerSlot().Get(*impl->mContext);
+	const auto &flow = inRuntime != nullptr ? StepFlowSlot().Get(*impl->mContext) : detail::ReferenceStepFlow();
+	impl->mFlow.emplace(flow, runtime.mEnabledInputs);
 	impl->mWorlds.reserve(config.mWorlds.size());
 	for (WorldIndex i = 0; i < config.mWorlds.size(); ++i)
-		impl->mWorlds.push_back({impl->mModel, impl->mParameters[i], WorldState{std::move(config.mWorlds[i].mInitialPositions)}});
-	return SceneRuntime(std::move(impl));
+	{
+		detail::WorldRecord world{impl->mModel, impl->mParameters[i], WorldState{std::move(config.mWorlds[i].mInitialPositions)}, {}, {}};
+		world.mOperationStates = impl->mFlow->Initialize(world, i);
+		world.mPendingInputs.resize(impl->mFlow->mEnabledInputs.size());
+		impl->mWorlds.push_back(std::move(world));
+	}
+	return impl;
+}
+
+SceneRuntime CompileScene(const SceneConfig &inConfig)
+{
+	return SceneRuntime(SceneRuntime::Impl::Compile(inConfig, nullptr));
+}
+
+SceneRuntime CompileRuntimeScene(const SceneConfig &inConfig, const RuntimeConfig &inRuntime)
+{
+	return SceneRuntime(SceneRuntime::Impl::Compile(inConfig, &inRuntime));
 }
 } // namespace HibikiPhysics
