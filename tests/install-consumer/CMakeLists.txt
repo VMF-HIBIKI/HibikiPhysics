@@ -199,3 +199,10 @@ set_tests_properties(snapshot.process_read PROPERTIES FIXTURES_REQUIRED snapshot
 add_executable(hibiki_continuous_collision ContinuousCollisionProtocol.cpp)
 target_link_libraries(hibiki_continuous_collision PRIVATE hibiki::physics)
 add_test(NAME collision.continuous COMMAND hibiki_continuous_collision)
+
+add_executable(hibiki_sensor_protocol SensorProtocol.cpp)
+target_link_libraries(hibiki_sensor_protocol PRIVATE hibiki::physics)
+if(MSVC)
+    target_compile_options(hibiki_sensor_protocol PRIVATE /W4 /WX)
+endif()
+add_test(NAME sensor.protocol COMMAND hibiki_sensor_protocol)
