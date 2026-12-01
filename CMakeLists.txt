@@ -45,6 +45,7 @@ add_library(hibiki_objects OBJECT
 	src/geometry/SweepAndPrune.cpp src/geometry/IncrementalSpatialIndex.cpp
 	src/geometry/TriangleMeshQueries.cpp src/geometry/ClosedMeshSdf.cpp
 	src/geometry/SdfBaker.cpp src/geometry/BatchedOverlap.cpp src/geometry/FilteredSpatialIndex.cpp
+	src/geometry/ContinuousCollisionProtocol.cpp
 	src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp
 	src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp
 	src/world/DomainRandomizationProtocol.cpp src/world/ContactCacheProtocol.cpp
