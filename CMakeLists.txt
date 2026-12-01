@@ -75,6 +75,10 @@ target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_physics PRIVATE src/geometry/FilteredSpatialIndex.cpp)
 target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/DomainRandomizationProtocol.cpp)
 target_sources(hibiki_physics PRIVATE
+	src/assets/IntermediateScene.cpp
+	src/assets/SceneFormatAdapter.cpp
+	src/assets/XmlSubsetReader.cpp
+	src/assets/UrdfSubsetAdapter.cpp
 	src/dynamics/RigidBody.cpp
 	src/dynamics/FreeRigidPotential.cpp
 	src/solver/FreeRigidNewton.cpp)

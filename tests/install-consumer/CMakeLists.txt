@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.4)
+﻿cmake_minimum_required(VERSION 4.4)
 project(HibikiPhysicsInstalledTests LANGUAGES CXX)
 find_package(HibikiPhysics CONFIG REQUIRED)
 enable_testing()
@@ -164,3 +164,14 @@ add_test(NAME visualization.external COMMAND Python3::Interpreter
 add_test(NAME visualization.optimized_rejection COMMAND Python3::Interpreter -O
     "${CMAKE_CURRENT_SOURCE_DIR}/visualization_roundtrip.py" optimized_rejection
     $<TARGET_FILE:hibiki_visualization_tests> $<TARGET_FILE:hibiki_visualization_example>)
+
+add_executable(hibiki_scene_import SceneImport.cpp)
+target_link_libraries(hibiki_scene_import PRIVATE hibiki::physics)
+if(MSVC)
+    target_compile_options(hibiki_scene_import PRIVATE /W4 /WX)
+else()
+    target_compile_options(hibiki_scene_import PRIVATE -Wall -Wextra -Werror)
+endif()
+foreach(case IN ITEMS pendulum slider branch native rpy topology fields xml resources plugin)
+    add_test(NAME scene_import.${case} COMMAND hibiki_scene_import ${case})
+endforeach()
