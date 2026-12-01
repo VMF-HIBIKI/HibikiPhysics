@@ -69,7 +69,7 @@ find_package(Threads REQUIRED)
 target_sources(hibiki_physics PRIVATE src/geometry/BatchedOverlap.cpp)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_physics PRIVATE src/geometry/FilteredSpatialIndex.cpp)
-target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp)
+target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/DomainRandomizationProtocol.cpp)
 target_sources(hibiki_physics PRIVATE
 	src/dynamics/RigidBody.cpp
 	src/dynamics/FreeRigidPotential.cpp

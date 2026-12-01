@@ -3,6 +3,13 @@ project(HibikiPhysicsInstalledTests LANGUAGES CXX)
 find_package(HibikiPhysics CONFIG REQUIRED)
 enable_testing()
 
+add_executable(hibiki_domain_randomization DomainRandomizationProtocol.cpp)
+target_link_libraries(hibiki_domain_randomization PRIVATE hibiki::physics)
+if(MSVC)
+    target_compile_options(hibiki_domain_randomization PRIVATE /W4 /WX)
+endif()
+add_test(NAME world.domain_randomization COMMAND hibiki_domain_randomization)
+
 add_executable(hibiki_spatial_benchmark SpatialBenchmark.cpp)
 target_link_libraries(hibiki_spatial_benchmark PRIVATE hibiki::physics)
 target_compile_definitions(hibiki_spatial_benchmark PRIVATE
