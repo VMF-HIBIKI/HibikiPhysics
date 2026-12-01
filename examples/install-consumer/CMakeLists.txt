@@ -14,6 +14,10 @@ add_executable(hibiki_analytic_geometry_example AnalyticGeometry.cpp)
 target_link_libraries(hibiki_analytic_geometry_example PRIVATE hibiki::physics)
 add_test(NAME consumer.geometry COMMAND hibiki_analytic_geometry_example)
 
+add_executable(hibiki_contact_solver_example ContactSolver.cpp)
+target_link_libraries(hibiki_contact_solver_example PRIVATE hibiki::physics)
+add_test(NAME consumer.contact_solver COMMAND hibiki_contact_solver_example)
+
 add_executable(hibiki_box_pose_example BoxPose.cpp)
 target_link_libraries(hibiki_box_pose_example PRIVATE hibiki::physics)
 add_test(NAME consumer.box-pose COMMAND hibiki_box_pose_example)

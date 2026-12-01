@@ -85,6 +85,11 @@ target_include_directories(hibiki_physics PUBLIC
 	$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
+target_sources(hibiki_objects PRIVATE
+	src/solver/ContactKinematics.cpp
+	src/solver/ContactLinearSolve.cpp
+	src/solver/ContactNewton.cpp
+	src/solver/SemismoothContactSolver.cpp)
 
 if(BUILD_TESTING)
 	add_executable(hibiki_stackless_traversal tests/spatial/StacklessTraversal.cpp)
@@ -139,4 +144,5 @@ if(HIBIKI_BUILD_ACCEPTANCE)
 	add_subdirectory(tests/math)
 	add_subdirectory(tests/dynamics)
 	add_subdirectory(tests/collision)
+	add_subdirectory(tests/contact)
 endif()
