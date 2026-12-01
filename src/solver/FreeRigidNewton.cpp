@@ -1,24 +1,30 @@
 #include <HibikiPhysics/FreeRigidStep.h>
 #include "../math/SmallLinearAlgebra.h"
+#include "RigidNewtonConfigValidation.h"
+#include <format>
 #include <stdexcept>
 #include <utility>
 
 namespace HibikiPhysics
 {
+void Detail::ValidateRigidNewtonConfig(const RigidNewtonConfig &inConfig, std::string_view inContext)
+{
+	const auto require = [&](bool inValid, std::string_view inField)
+	{
+		if (!inValid)
+			throw std::invalid_argument(std::format("Invalid {}.{}", inContext, inField));
+	};
+	require(std::isfinite(inConfig.mGradientTolerance) && inConfig.mGradientTolerance > 0, "mGradientTolerance");
+	require(inConfig.mArmijo > 0 && inConfig.mArmijo < 0.5, "mArmijo");
+	require(inConfig.mShrink > 0 && inConfig.mShrink < 1, "mShrink");
+	require(inConfig.mMinAlpha > 0 && inConfig.mMinAlpha <= 1, "mMinAlpha");
+	require(std::isfinite(inConfig.mInitialRelativeDamping) && inConfig.mInitialRelativeDamping > 0, "mInitialRelativeDamping");
+	require(std::isfinite(inConfig.mDampingGrowth) && inConfig.mDampingGrowth > 1, "mDampingGrowth");
+}
+
 namespace
 {
 using namespace Detail;
-
-void ValidateConfig(const RigidNewtonConfig &inConfig)
-{
-	if (!(std::isfinite(inConfig.mGradientTolerance) && inConfig.mGradientTolerance > 0 &&
-		  inConfig.mArmijo > 0 && inConfig.mArmijo < 0.5 &&
-		  inConfig.mShrink > 0 && inConfig.mShrink < 1 &&
-		  inConfig.mMinAlpha > 0 && inConfig.mMinAlpha <= 1 &&
-		  std::isfinite(inConfig.mInitialRelativeDamping) && inConfig.mInitialRelativeDamping > 0 &&
-		  std::isfinite(inConfig.mDampingGrowth) && inConfig.mDampingGrowth > 1))
-		throw std::invalid_argument("Invalid rigid Newton configuration");
-}
 
 bool InRotationDomain(const Quat &inRelative) noexcept
 {
@@ -78,7 +84,7 @@ RigidStepResult Finish(RigidStepDiagnostics inDiagnostics, RigidStepStatus inSta
 
 RigidStepResult SolvePreparedFreeRigidStep(const FreeRigidPotential &inPotential, const RigidNewtonConfig &inConfig, RigidTrial inInitial)
 {
-	ValidateConfig(inConfig);
+	Detail::ValidateRigidNewtonConfig(inConfig);
 	if (!IsFinite(inInitial.mPositionOffsetWorld))
 		throw std::invalid_argument("Expected a finite initial trial displacement");
 
@@ -225,7 +231,7 @@ RigidStepResult SolveFreeRigidStep(const RigidBodyProperties &inProperties, cons
 	const auto prepared = FreeRigidPotential::Prepare(inProperties, inState, inLoads, inStepSize);
 	if (prepared.mPotential)
 		return SolvePreparedFreeRigidStep(*prepared.mPotential, inConfig);
-	ValidateConfig(inConfig);
+	Detail::ValidateRigidNewtonConfig(inConfig);
 	RigidStepDiagnostics diagnostics;
 	diagnostics.mStepSize = inStepSize;
 	return Finish(std::move(diagnostics), prepared.mStatus, RigidFailureStage::Prepare);

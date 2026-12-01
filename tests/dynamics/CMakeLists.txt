@@ -2,6 +2,7 @@ add_executable(hibiki_free_rigid_tests
 	RigidBodyTests.cpp
 	FreeRigidDerivativeTests.cpp
 	FreeRigidNewtonTests.cpp
+	FreeRigidSceneTests.cpp
 	FreeRigidTrajectoryTests.cpp)
 target_link_libraries(hibiki_free_rigid_tests PRIVATE hibiki::physics Eigen3::Eigen GTest::gtest_main)
 if(MSVC)
