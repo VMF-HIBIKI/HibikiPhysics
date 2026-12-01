@@ -37,7 +37,7 @@ else()
 endif()
 
 add_library(hibiki_objects OBJECT
-	src/BuildInfo.cpp src/Plugin.cpp src/geometry/Geometry.cpp src/math/Math.cpp
+	src/BuildInfo.cpp src/Plugin.cpp src/SensorProtocol.cpp src/geometry/Geometry.cpp src/math/Math.cpp
 	src/geometry/StacklessSpatialIndex.cpp src/geometry/MortonSpatialIndex.cpp
 	src/geometry/DenseSdfGrid.cpp src/geometry/FourWaySpatialIndex.cpp
 	src/geometry/SpatialIndex.cpp src/geometry/DiscreteShapes.cpp
