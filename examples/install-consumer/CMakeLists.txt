@@ -34,3 +34,7 @@ add_test(NAME consumer.external_plugin.continue COMMAND hibiki_external_plugin_e
 add_executable(hibiki_narrow_phase_example NarrowPhase.cpp)
 target_link_libraries(hibiki_narrow_phase_example PRIVATE hibiki::physics)
 add_test(NAME consumer.narrow_phase COMMAND hibiki_narrow_phase_example)
+
+add_executable(hibiki_visualization_example Visualization.cpp)
+target_link_libraries(hibiki_visualization_example PRIVATE hibiki::physics)
+add_test(NAME consumer.visualization COMMAND hibiki_visualization_example)

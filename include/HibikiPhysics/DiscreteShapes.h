@@ -50,7 +50,8 @@ class TriangleMesh
 {
   public:
 	using Face = std::array<std::size_t, 3>;
-	TriangleMesh(std::vector<Vec3> inVertices, std::vector<Face> inFaces);
+	// Copy the input buffers once so all mesh copies share immutable, validated data.
+	TriangleMesh(const std::vector<Vec3> &inVertices, const std::vector<Face> &inFaces);
 	TriangleMesh(const TriangleMesh &) noexcept = default;
 	TriangleMesh						  &operator=(const TriangleMesh &) noexcept = default;
 	[[nodiscard]] const std::vector<Vec3> &GetVertices() const noexcept { return mData->mVertices; }
@@ -61,7 +62,7 @@ class TriangleMesh
 	bool ContainsPoint(Vec3 inPoint) const;
 	struct Data
 	{
-		Data(std::vector<Vec3> inVertices, std::vector<Face> inFaces);
+		Data(const std::vector<Vec3> &inVertices, const std::vector<Face> &inFaces);
 		std::vector<Vec3> mVertices;
 		std::vector<Face> mFaces;
 	};
