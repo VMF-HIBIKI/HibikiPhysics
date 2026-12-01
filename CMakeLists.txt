@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.4)
+﻿cmake_minimum_required(VERSION 4.4)
 project(HibikiPhysics VERSION 0.1.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
@@ -74,6 +74,8 @@ target_sources(hibiki_physics PRIVATE src/geometry/BatchedOverlap.cpp)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_physics PRIVATE src/geometry/FilteredSpatialIndex.cpp)
 target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/DomainRandomizationProtocol.cpp)
+
+target_sources(hibiki_physics PRIVATE src/core/SceneCompiler.cpp src/core/WorkStealingThreadPool.cpp src/world/World.cpp src/world/BatchScheduler.cpp src/world/StepFlow.cpp src/world/ContactCacheProtocol.cpp)
 target_sources(hibiki_physics PRIVATE
 	src/assets/IntermediateScene.cpp
 	src/assets/SceneFormatAdapter.cpp

@@ -175,3 +175,7 @@ endif()
 foreach(case IN ITEMS pendulum slider branch native rpy topology fields xml resources plugin)
     add_test(NAME scene_import.${case} COMMAND hibiki_scene_import ${case})
 endforeach()
+
+add_executable(hibiki_contact_cache_protocol ContactCacheProtocol.cpp)
+target_link_libraries(hibiki_contact_cache_protocol PRIVATE hibiki::physics)
+add_test(NAME plugin.contact_cache COMMAND hibiki_contact_cache_protocol)
