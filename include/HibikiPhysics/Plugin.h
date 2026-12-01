@@ -17,6 +17,10 @@
 namespace HibikiPhysics
 {
 class CapabilityConfig;
+namespace detail
+{
+class SceneMountAdapter;
+}
 
 class Dependencies
 {
@@ -89,6 +93,7 @@ class PluginContext final
 class Plugin
 {
 	friend class CapabilityConfig;
+	friend class detail::SceneMountAdapter;
 
   public:
 	virtual ~Plugin() = default;
@@ -108,6 +113,7 @@ class Plugin
 class CapabilityRegistration
 {
 	friend class CapabilityConfig;
+	friend class detail::SceneMountAdapter;
 	template <class>
 	friend class CapabilitySlot;
 	using Binder = std::function<std::any(PluginContext &)>;

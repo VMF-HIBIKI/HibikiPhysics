@@ -17,3 +17,11 @@ add_test(NAME consumer.geometry COMMAND hibiki_analytic_geometry_example)
 add_executable(hibiki_box_pose_example BoxPose.cpp)
 target_link_libraries(hibiki_box_pose_example PRIVATE hibiki::physics)
 add_test(NAME consumer.box-pose COMMAND hibiki_box_pose_example)
+
+add_executable(hibiki_single_world_example SingleWorld.cpp)
+target_link_libraries(hibiki_single_world_example PRIVATE hibiki::physics)
+add_test(NAME consumer.single_world COMMAND hibiki_single_world_example)
+
+add_executable(hibiki_world_batch_example WorldBatch.cpp)
+target_link_libraries(hibiki_world_batch_example PRIVATE hibiki::physics)
+add_test(NAME consumer.world_batch COMMAND hibiki_world_batch_example)
