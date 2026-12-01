@@ -16,6 +16,7 @@
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/install/${presetName}",
         "HIBIKI_SOURCE_ARCHIVES": "${sourceDir}/.local/archives",
         "BUILD_TESTING": true,
+        "HIBIKI_BUILD_C_API": true,
         "HIBIKI_BUILD_ACCEPTANCE": true
       },
       "environment": {

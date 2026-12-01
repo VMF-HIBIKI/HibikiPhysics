@@ -5,6 +5,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 option(HIBIKI_BUILD_ACCEPTANCE "Build toolchain acceptance programs" ON)
+option(HIBIKI_BUILD_C_API "Build the local Python C ABI bridge" OFF)
 option(HIBIKI_ASAN "Instrument the build with AddressSanitizer" OFF)
 set(HIBIKI_SOURCE_ARCHIVES "" CACHE PATH "Verified dependency archive directory")
 set(CMAKE_CXX_STANDARD 20)
@@ -91,6 +92,29 @@ target_sources(hibiki_objects PRIVATE
 	src/solver/ContactLinearSolve.cpp
 	src/solver/ContactNewton.cpp
 	src/solver/SemismoothContactSolver.cpp)
+
+if(HIBIKI_BUILD_C_API)
+	set_target_properties(hibiki_physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
+	set(bridge_header "${PROJECT_BINARY_DIR}/BridgeSource.h")
+	add_custom_target(hibiki_bridge_source
+		COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${bridge_header}" -P "${PROJECT_SOURCE_DIR}/cmake/BridgeSource.cmake"
+		WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" BYPRODUCTS "${bridge_header}" VERBATIM)
+	add_library(hibiki_capi SHARED src/bindings/CAPI.cpp)
+	add_dependencies(hibiki_capi hibiki_bridge_source)
+	target_include_directories(hibiki_capi PRIVATE "${PROJECT_BINARY_DIR}")
+	target_compile_definitions(hibiki_capi PRIVATE HIBIKI_CAPI_EXPORTS
+		HP_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
+		HP_BUILD_TYPE="$<CONFIG>" HP_ASAN=$<BOOL:${HIBIKI_ASAN}>)
+	target_link_libraries(hibiki_capi PRIVATE hibiki::physics)
+	install(TARGETS hibiki_capi RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+	if(BUILD_TESTING)
+		add_executable(hibiki_capi_test tests/bindings/CAPI.cpp)
+		target_include_directories(hibiki_capi_test PRIVATE include)
+		target_link_libraries(hibiki_capi_test PRIVATE hibiki_capi)
+		add_test(NAME bindings.capi COMMAND hibiki_capi_test)
+	endif()
+endif()
 
 if(BUILD_TESTING)
 	add_executable(hibiki_stackless_traversal tests/spatial/StacklessTraversal.cpp)

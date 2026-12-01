@@ -1,0 +1,15 @@
+# Run on incremental builds and update the generated header only on change.
+execute_process(COMMAND git rev-parse HEAD OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE revision_result ERROR_QUIET)
+execute_process(COMMAND git status --porcelain OUTPUT_VARIABLE changes RESULT_VARIABLE status_result ERROR_QUIET)
+if(NOT revision_result STREQUAL "0")
+    set(revision unknown)
+endif()
+if(NOT status_result STREQUAL "0")
+    set(dirty unknown)
+elseif(changes)
+    set(dirty dirty)
+else()
+    set(dirty clean)
+endif()
+file(CONFIGURE OUTPUT "${OUTPUT}" CONTENT "#define HP_REVISION \"@revision@\"\n#define HP_DIRTY \"@dirty@\"\n" @ONLY)
