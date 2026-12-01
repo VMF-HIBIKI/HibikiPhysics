@@ -30,3 +30,7 @@ add_executable(hibiki_external_plugin_example ExternalPlugin.cpp)
 target_link_libraries(hibiki_external_plugin_example PRIVATE hibiki::physics)
 add_test(NAME consumer.external_plugin.stop COMMAND hibiki_external_plugin_example stop)
 add_test(NAME consumer.external_plugin.continue COMMAND hibiki_external_plugin_example continue)
+
+add_executable(hibiki_narrow_phase_example NarrowPhase.cpp)
+target_link_libraries(hibiki_narrow_phase_example PRIVATE hibiki::physics)
+add_test(NAME consumer.narrow_phase COMMAND hibiki_narrow_phase_example)
