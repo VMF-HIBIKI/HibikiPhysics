@@ -1,6 +1,7 @@
 #pragma once
 
 #include <HibikiPhysics/Plugin.h>
+#include <HibikiPhysics/WorkStealingThreadPool.h>
 #include <cstddef>
 #include <functional>
 
@@ -20,4 +21,6 @@ class BatchScheduler
 [[nodiscard]] const CapabilitySlot<BatchScheduler> &BatchSchedulerSlot();
 [[nodiscard]] CapabilityRegistration				SequentialBatchSchedulerPlugin();
 [[nodiscard]] CapabilityRegistration				StaticBatchSchedulerPlugin(std::size_t inWorkers);
+[[nodiscard]] std::unique_ptr<BatchScheduler>		MakeWorkStealingBatchScheduler(ThreadPoolSettings inSettings = {});
+[[nodiscard]] CapabilityRegistration				WorkStealingBatchSchedulerPlugin(ThreadPoolSettings inSettings = {});
 } // namespace HibikiPhysics

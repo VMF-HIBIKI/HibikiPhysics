@@ -77,6 +77,19 @@ class StaticBatchScheduler final : public BatchScheduler
   private:
 	std::size_t mWorkers;
 };
+class WorkStealingBatchScheduler final : public BatchScheduler
+{
+  public:
+	explicit WorkStealingBatchScheduler(ThreadPoolSettings inSettings) : mPool(inSettings) {}
+
+	void Run(std::size_t inCount, const std::function<void(std::size_t)> &inTask) const override
+	{
+		mPool.ParallelFor(inCount, inTask);
+	}
+
+  private:
+	WorkStealingThreadPool mPool;
+};
 } // namespace
 
 const CapabilitySlot<BatchScheduler> &BatchSchedulerSlot()
@@ -97,5 +110,15 @@ CapabilityRegistration StaticBatchSchedulerPlugin(std::size_t inWorkers)
 		throw std::invalid_argument("Static batch scheduler workers must be positive: " + std::to_string(inWorkers));
 	return BatchSchedulerSlot().Factory("hibiki.static_batch", [inWorkers]
 										{ return std::make_unique<StaticBatchScheduler>(inWorkers); });
+}
+std::unique_ptr<BatchScheduler> MakeWorkStealingBatchScheduler(ThreadPoolSettings inSettings)
+{
+	return std::make_unique<WorkStealingBatchScheduler>(inSettings);
+}
+
+CapabilityRegistration WorkStealingBatchSchedulerPlugin(ThreadPoolSettings inSettings)
+{
+	return BatchSchedulerSlot().Factory("hibiki.work_stealing_batch", [inSettings]
+										{ return MakeWorkStealingBatchScheduler(inSettings); });
 }
 } // namespace HibikiPhysics
