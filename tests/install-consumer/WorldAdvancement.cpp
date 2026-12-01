@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
+#include <cstdint>
 #include <future>
 #include <iostream>
 #include <limits>
@@ -35,6 +37,11 @@ void ExpectError(Action inAction, std::string_view inFragment, const std::source
 	throw std::runtime_error("Missing exception at line " + std::to_string(inLocation.line()));
 }
 
+bool SameBits(double inLeft, double inRight)
+{
+	return std::bit_cast<std::uint64_t>(inLeft) == std::bit_cast<std::uint64_t>(inRight);
+}
+
 bool SamePoint(Vec3 inLeft, Vec3 inRight)
 {
 	return inLeft.mX == inRight.mX && inLeft.mY == inRight.mY && inLeft.mZ == inRight.mZ;
@@ -42,8 +49,10 @@ bool SamePoint(Vec3 inLeft, Vec3 inRight)
 
 bool SameState(const WorldState &inLeft, const WorldState &inRight)
 {
-	return inLeft.mTime == inRight.mTime && inLeft.mAcceptedSteps == inRight.mAcceptedSteps &&
-		   std::ranges::equal(inLeft.mPositions, inRight.mPositions, SamePoint);
+	const auto samePointBits = [](Vec3 left, Vec3 right)
+	{ return SameBits(left.mX, right.mX) && SameBits(left.mY, right.mY) && SameBits(left.mZ, right.mZ); };
+	return SameBits(inLeft.mTime, inRight.mTime) && inLeft.mAcceptedSteps == inRight.mAcceptedSteps &&
+		   std::ranges::equal(inLeft.mPositions, inRight.mPositions, samePointBits);
 }
 
 bool SameRequest(AdvanceRequest inLeft, AdvanceRequest inRight)
@@ -51,13 +60,13 @@ bool SameRequest(AdvanceRequest inLeft, AdvanceRequest inRight)
 	if (inLeft.index() != inRight.index())
 		return false;
 	if (const auto *step = std::get_if<StepBy>(&inLeft))
-		return step->mDuration == std::get<StepBy>(inRight).mDuration;
-	return std::get<AdvanceTo>(inLeft).mTime == std::get<AdvanceTo>(inRight).mTime;
+		return SameBits(step->mDuration, std::get<StepBy>(inRight).mDuration);
+	return SameBits(std::get<AdvanceTo>(inLeft).mTime, std::get<AdvanceTo>(inRight).mTime);
 }
 
 bool SameAdvance(const AdvanceResult &inLeft, const AdvanceResult &inRight)
 {
-	return SameRequest(inLeft.mRequest, inRight.mRequest) && inLeft.mCommittedTime == inRight.mCommittedTime &&
+	return SameRequest(inLeft.mRequest, inRight.mRequest) && SameBits(inLeft.mCommittedTime, inRight.mCommittedTime) &&
 		   inLeft.mAcceptedSteps == inRight.mAcceptedSteps && inLeft.mStatus == inRight.mStatus && inLeft.mReason == inRight.mReason;
 }
 
@@ -890,6 +899,84 @@ void Rollback()
 		checkRetry(scene);
 	}
 }
+
+void VerifyScenario(SceneRuntime &ioExpected, SceneRuntime &ioActual)
+{
+	const auto compare = [&](const std::vector<AdvanceResult> &inExpected, const std::vector<AdvanceResult> &inActual)
+	{
+		Check(inExpected.size() == inActual.size());
+		for (std::size_t i = 0; i < inExpected.size(); ++i)
+			Check(inExpected[i].mWorld == inActual[i].mWorld && SameAdvance(inExpected[i], inActual[i]));
+		for (WorldIndex i = 0; i < 5; ++i)
+			Check(SameState(ioExpected.ReadState(i), ioActual.ReadState(i)));
+	};
+
+	compare(ioExpected.AdvanceAll(AdvanceTo{-0.0}), ioActual.AdvanceAll(AdvanceTo{-0.0}));
+	for (int i = 0; i < 6; ++i)
+		compare(ioExpected.AdvanceAll(StepBy{0.25}), ioActual.AdvanceAll(StepBy{0.25}));
+	constexpr std::array<WorldIndex, 2> partial{3, 1};
+	compare(ioExpected.AdvanceBatch(partial, StepBy{0.5}), ioActual.AdvanceBatch(partial, StepBy{0.5}));
+	compare(ioExpected.AdvanceBatch({}, StepBy{0.25}), ioActual.AdvanceBatch({}, StepBy{0.25}));
+	constexpr std::array<WorldIndex, 3> mixed{3, 4, 0};
+	const auto							expected = ioExpected.AdvanceBatch(mixed, AdvanceTo{1.75});
+	Check(expected[0].mStatus == AdvanceStatus::Rejected && expected[0].mReason == AdvanceReason::TargetInPast);
+	Check(expected[1].mStatus == AdvanceStatus::Accepted && expected[2].mStatus == AdvanceStatus::Accepted);
+	compare(expected, ioActual.AdvanceBatch(mixed, AdvanceTo{1.75}));
+	const auto mixedAgain = ioExpected.AdvanceBatch(mixed, AdvanceTo{1.75});
+	Check(mixedAgain[0].mStatus == AdvanceStatus::Rejected && mixedAgain[1].mStatus == AdvanceStatus::AlreadyAtTarget &&
+		  mixedAgain[2].mStatus == AdvanceStatus::AlreadyAtTarget);
+	compare(mixedAgain, ioActual.AdvanceBatch(mixed, AdvanceTo{1.75}));
+}
+
+void WorkStealing()
+{
+	ProbeScheduler(WorkStealingBatchSchedulerPlugin({1}), 1);
+	ProbeScheduler(WorkStealingBatchSchedulerPlugin({4}), 4);
+	const auto base = MakeConfig(5);
+	auto	   config = base;
+	config.mCapabilities.Replace(WorkStealingBatchSchedulerPlugin({4}));
+	auto	   serial = CompileScene(base);
+	auto	   pooled = CompileScene(config);
+	const auto selections = pooled.GetSelections();
+	const auto selection = std::ranges::find(selections, "hibiki.batch_scheduler", &PluginContext::Selection::mSlot);
+	Check(selection != selections.end() && selection->mImplementation == "hibiki.work_stealing_batch" && selection->mReplaced);
+	VerifyScenario(serial, pooled);
+
+	config.mCapabilities = base.mCapabilities;
+	config.mCapabilities.Replace(StaticBatchSchedulerPlugin(4));
+	auto staticallyScheduled = CompileScene(config);
+	serial = CompileScene(base);
+	VerifyScenario(serial, staticallyScheduled);
+
+	const auto owner = MakeWorkStealingBatchScheduler({4});
+	config.mCapabilities = base.mCapabilities;
+	config.mCapabilities.Replace(BatchSchedulerSlot().Borrow("test.shared_cpu", *owner));
+	std::atomic<bool>				  start{false};
+	std::array<std::exception_ptr, 2> errors{};
+	std::array<std::jthread, 2>		  callers;
+	for (std::size_t i = 0; i < callers.size(); ++i)
+		callers[i] = std::jthread([&, i](std::stop_token stop)
+								  {
+			try
+			{
+				auto actual = CompileScene(config);
+				auto expected = CompileScene(base);
+				while (!start && !stop.stop_requested())
+					std::this_thread::yield();
+				if (!stop.stop_requested())
+					VerifyScenario(expected, actual);
+			}
+			catch (...)
+			{
+				errors[i] = std::current_exception();
+			} });
+	start = true;
+	for (auto &call : callers)
+		call.join();
+	for (const auto &error : errors)
+		if (error)
+			std::rethrow_exception(error);
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -911,6 +998,8 @@ int main(int argc, char **argv)
 			ExecutionFlow();
 		else if (test == "rollback")
 			Rollback();
+		else if (test == "work_stealing")
+			WorkStealing();
 		else
 			return 2;
 		return 0;
