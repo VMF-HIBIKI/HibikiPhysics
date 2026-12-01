@@ -1,0 +1,388 @@
+{
+  "baseline_commit": "ce1e27f905d816c82f2c2b30ca4f3e3551769341",
+  "uncommitted_source_sha256": {
+    "CMakeLists.txt": "ca56f50bf1b2de3adc56ffe42629bb4e3ddd230048f4592838d60f1d9c1a5ce8",
+    "examples/install-consumer/CMakeLists.txt": "6d575ce813d57d8522545269d3f11874f2a6d7a6e3e5c11413f4bb624c5e7e9b",
+    "examples/install-consumer/FreeRigidWorlds.cpp": "2f2ad54d06e530cccf85868d1fe512ce7344a0c030b750f5a11d2241c8207dd1",
+    "include/HibikiPhysics/FreeRigidScene.h": "fedab93fd9f1dd8be20e90f152b9354fbd504836fed07a7beafa15905603a7d6",
+    "src/dynamics/FreeRigidScene.cpp": "39ac84361648f3684e8629b3c7c80950cd13bf56e5cc3b089aa3f02a860caf53",
+    "src/solver/FreeRigidNewton.cpp": "0a15e33d51286eb92997c18640894abbf0bdc834469b6de5c5697c6df333eebc",
+    "src/solver/RigidNewtonConfigValidation.h": "23112a15d3fbba403ff632d53e2166dc9b9d4d2d93136ce707c51f1b1707efa7",
+    "tests/dynamics/CMakeLists.txt": "9d997e87b860e9e0476feb0708cb7d4e2ab3b06ce46d92ad2646b3f102e3a798",
+    "tests/dynamics/FreeRigidSceneTests.cpp": "a990710ae2ed3e0f3c6f9589e4dc46832ea6488e37ea3d0c7bd0b9209d394175"
+  },
+  "measurement": {
+    "host": "Windows 11 Pro 10.0.26200 x64",
+    "processor": "AMD Ryzen 7 9700X, 16 logical processors",
+    "preset": "windows-debug",
+    "compiler": "clang-cl 22.1.6",
+    "precision": "IEEE binary64",
+    "fp": [
+      "-fno-fast-math",
+      "-ffp-contract=off",
+      "-march=x86-64"
+    ],
+    "raw_xml": "artifacts/environment/m2b-dynamics.xml",
+    "local_time": "2026-12-02T01:32:39.378",
+    "gtest_tests": 27,
+    "gtest_failures": 0
+  },
+  "replay": {
+    "flow": "hibiki.free_rigid_flow",
+    "operation": "hibiki.free_rigid_body",
+    "baseline": "eight independently compiled single-World scenes; physical World i maps to local World 0",
+    "schedulers": {
+      "sequential": [
+        "hibiki.sequential_batch",
+        1
+      ],
+      "pool1": [
+        "hibiki.work_stealing_batch",
+        1
+      ],
+      "pool4": [
+        "hibiki.work_stealing_batch",
+        4
+      ]
+    },
+    "units": {
+      "mass": "kg",
+      "inertia": "kg m^2",
+      "positions": "m",
+      "rotation": "unit quaternion",
+      "v_world": "m/s",
+      "angular_velocity": "rad/s",
+      "gravity": "m/s^2",
+      "force": "N",
+      "torque": "N m",
+      "time": "s"
+    },
+    "inputs_xyz_order": [
+      "hibiki.free_rigid.force_x",
+      "hibiki.free_rigid.force_y",
+      "hibiki.free_rigid.force_z",
+      "hibiki.free_rigid.torque_x",
+      "hibiki.free_rigid.torque_y",
+      "hibiki.free_rigid.torque_z"
+    ],
+    "newton_defaults": {
+      "gradientTolerance": 1e-10,
+      "maxIterations": 32,
+      "armijo": 0.0001,
+      "shrink": 0.5,
+      "maxBacktracks": 24,
+      "minAlpha": 5.960464477539063e-08,
+      "initialRelativeDamping": 1e-06,
+      "dampingGrowth": 10,
+      "maxDampingRetries": 12,
+      "recordTrace": false
+    },
+    "world_0": "Unit mass, identity inertia and rotation, zero local COM, state vectors and gravity, maxIterations=0.",
+    "worlds_1_to_7": "k=WorldIndex; R=rotation about normalized (1,2,-3) by 0.19*k radians; m=1+k, c=(0.2,-0.5,0.3), J=R diag(1,1.5,2) R^T; x=(k,-k,2)+R*c; initial orientation R, world v=(0.2,k,-0.3), world omega=(0.1*k,-0.2,0.3); odd gravity=(0,-9.81,0), even gravity=(0,0,-1).",
+    "submissions": "Before every round r=0..127, submit six independent components to each World in XYZ force then XYZ torque order. World 0: [1,0,0,0,0,(r%13==0 ? 1 : 0)]. Other Worlds: all zero if r%7==0, else [0.125*(1+i),-0.25,(r%11==1 ? 2 : 0),0.005*(1+i),-0.03125,0.0625].",
+    "requests": "When r%4==2 select [2,0], otherwise select [0,1,2,3,4,5,6,7]. StepBy(1/64) except final r=127 uses AdvanceTo(2). Initial time and accepted count are zero.",
+    "result_encoding": "All selected requests accepted except the listed rejected rounds. Each accept increments the World count and advances by the requested duration or to the requested target. A rejection preserves that World's previous boundary. All schedulers and independent Worlds produced identical report fields after index remapping.",
+    "requests_per_scheduler": 832,
+    "accepted_counts_by_world": [
+      118,
+      96,
+      128,
+      96,
+      96,
+      96,
+      96,
+      96
+    ],
+    "rejected_rounds_by_world": [
+      [
+        0,
+        13,
+        26,
+        39,
+        52,
+        65,
+        78,
+        91,
+        104,
+        117
+      ],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      []
+    ],
+    "final_times_by_world": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "rejection_diagnostic": "free_rigid.iteration_limit stage=Direction h=0.015625 iterations=0 backtracks=0 gradient_inf=1",
+    "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1",
+    "bitwise_comparison": "Every round and scheduler compares each World with its isolated reference. Compare each double as uint64: COM xyz, raw quaternion xyzw, world linear velocity xyz, body/world angular velocities xyz, compatibility position xyz and committed time. A mismatch fails the replay.",
+    "max_component_error_threshold": 1e-15,
+    "peak_tuple": [
+      "max_absolute_error",
+      "first_world_at_peak",
+      "first_round_at_peak"
+    ],
+    "peaks_vs_isolated": {
+      "sequential_com": [
+        0.0,
+        0,
+        0
+      ],
+      "sequential_quaternion": [
+        0.0,
+        0,
+        0
+      ],
+      "sequential_v_world": [
+        0.0,
+        0,
+        0
+      ],
+      "sequential_omega_body": [
+        0.0,
+        0,
+        0
+      ],
+      "sequential_omega_world": [
+        0.0,
+        0,
+        0
+      ],
+      "pool1_com": [
+        0.0,
+        0,
+        0
+      ],
+      "pool1_quaternion": [
+        0.0,
+        0,
+        0
+      ],
+      "pool1_v_world": [
+        0.0,
+        0,
+        0
+      ],
+      "pool1_omega_body": [
+        0.0,
+        0,
+        0
+      ],
+      "pool1_omega_world": [
+        0.0,
+        0,
+        0
+      ],
+      "pool4_com": [
+        0.0,
+        0,
+        0
+      ],
+      "pool4_quaternion": [
+        0.0,
+        0,
+        0
+      ],
+      "pool4_v_world": [
+        0.0,
+        0,
+        0
+      ],
+      "pool4_omega_body": [
+        0.0,
+        0,
+        0
+      ],
+      "pool4_omega_world": [
+        0.0,
+        0,
+        0
+      ]
+    }
+  },
+  "individual_rejections": {
+    "IterationLimitRollsBackOneWorldAndAllowsPartialLoadReplacement": "free_rigid.iteration_limit stage=Direction h=0.015625 iterations=0 backtracks=0 gradient_inf=1",
+    "FailedLineSearchRetainsTorqueForShorterRetry": "free_rigid.line_search_failed stage=Search h=1 iterations=0 backtracks=0 gradient_inf=4.5",
+    "EmptyRejectedAndPastAdvancesPreservePendingForce": "free_rigid.numerical_failure stage=Prepare h=1e-200 iterations=0 backtracks=0"
+  },
+  "rollback_replay": {
+    "common": "Initial state at rest, zero position, identity orientation, unit mass and inertia. Accepted times and counts start at zero; every rejection restores all state fields, retains pending inputs and reports the original time and count.",
+    "iteration": "Enable Fx,Tz. World 1 uses g=(0,-3,0), maxIterations=0, Fx=2, Tz=1. AdvanceAll by 1/64: World 0 accepts; World 1 rejects. Overwrite only Tz=0; retry World 1 by 1/64: accepted, matches independent single World with Fx=2 and the analytic position/velocity.",
+    "search": "Enable Tz. World 1 has Tz=4.5, maxBacktracks=maxDampingRetries=0. AdvanceAll by 1: World 0 accepts; World 1 rejects. Retry World 1 twice by 1/64, without new inputs: both accepted. State equals a single World and direct solves with torques 4.5 then 0.",
+    "numerical": "Enable Fx=2 for World 0. AdvanceTo(0): already at target. StepBy(1e-200): numerical failure. StepBy(1/64): accepted. Resubmit Fx=2. AdvanceTo(0): world.target_in_past. StepBy(1/64): accepted. Both accepted states match direct solves with the force."
+  },
+  "kernel_measurements": {
+    "CuboidAndRotatedInertiaRoundTrip": {
+      "inertia_max_error": 2.22044604925031e-16
+    },
+    "ResolvesNegativeEigenvalueInNearZeroSubspace": {
+      "projected_quadratic": 0.0
+    },
+    "PreservesNormalStiffnessWhenReciprocalSquareIsSubnormal": {
+      "translation_relative_error": 0.0,
+      "rotation_relative_error": 0.0
+    },
+    "FixedChartGradientAndHessianMatchFiniteDifferences": {
+      "gradient_error": 2.58336133918051e-11,
+      "hvp_error": 2.10372368495215e-11,
+      "mixed_scalar_error": 1.24244687742351e-08,
+      "hessian_asymmetry": 0.0
+    },
+    "ConvergesFromPredictionAndWarmStartWithinTenCorrections": {
+      "max_iterations": 3.0,
+      "max_final_residual": 2.61496380105086e-12
+    },
+    "GravityAndExternalForceFollowImplicitEulerClosedForm": {
+      "max_position_discrete_error": 2.10568072732023e-14,
+      "max_velocity_error": 4.61852778244065e-14
+    },
+    "PrincipalAxisAndSphericalBodyFollowCayleyClosedForm": {
+      "max_discrete_angle_error": 1.26615326311941e-15
+    },
+    "PreservesPrincipalAxisOfIllConditionedNonDiagonalPlate": {
+      "spin_error": 0.0,
+      "pose_error": 1.91661677085422e-20
+    },
+    "ConstantAxialTorqueHasFirstOrderPoseConvergence": {
+      "axial_pose_error_32": 0.0123179932301961,
+      "axial_spin_error_32": 0.000215410520641557,
+      "axial_pose_error_64": 0.00620585355286568,
+      "axial_spin_error_64": 5.26479899829457e-05,
+      "axial_pose_order_64": 0.989065683057256,
+      "axial_pose_error_128": 0.00311413142941749,
+      "axial_spin_error_128": 1.30103561049033e-05,
+      "axial_pose_order_128": 0.994799818736684,
+      "axial_pose_error_256": 0.00155980379236522,
+      "axial_spin_error_256": 3.23353318121278e-06,
+      "axial_pose_order_256": 0.997465269518824,
+      "max_axial_torque_defect": 7.43294314986542e-11
+    },
+    "NonAxialTorqueIsAppliedInWorldCoordinates": {
+      "non_axial_torque_error_32": 0.0693291840784558,
+      "non_axial_torque_error_64": 0.0339623738361777,
+      "non_axial_torque_error_128": 0.0167866992472984,
+      "non_axial_torque_error_256": 0.00834246910604919
+    },
+    "AsymmetricCuboidRefinement": {
+      "reference_angle_error": 5.40339652377138e-14,
+      "reference_rate_error": 1.76595272458474e-14,
+      "angle_32": 0.0613521349605896,
+      "angular_velocity_32": 0.161938304198095,
+      "energy_drift_32": 0.016428583728771,
+      "momentum_drift_32": 0.0180598875246391,
+      "angle_64": 0.0308838681747764,
+      "angle_order_64": 0.990260088256763,
+      "angular_velocity_64": 0.0828138681689594,
+      "angular_velocity_order_64": 0.967499985414852,
+      "energy_drift_64": 0.00867495185759451,
+      "energy_drift_order_64": 0.92128045769283,
+      "momentum_drift_64": 0.00937352942040471,
+      "momentum_drift_order_64": 0.946124633788753,
+      "angle_128": 0.0154759776216654,
+      "angle_order_128": 0.996822912337211,
+      "angular_velocity_128": 0.0418350584417305,
+      "angular_velocity_order_128": 0.985159933960301,
+      "energy_drift_128": 0.00445316519776873,
+      "energy_drift_order_128": 0.962024619340461,
+      "momentum_drift_128": 0.00477293704786976,
+      "momentum_drift_order_128": 0.973715060722518,
+      "angle_256": 0.00774413031078929,
+      "angle_order_256": 0.998855413535303,
+      "angular_velocity_256": 0.0210198042654231,
+      "angular_velocity_order_256": 0.99296321535736,
+      "energy_drift_256": 0.00225546281844607,
+      "energy_drift_order_256": 0.981407628744065,
+      "momentum_drift_256": 0.00240797293814047,
+      "momentum_drift_order_256": 0.98705812970045,
+      "max_euler_residual": 4.71027737605132e-16,
+      "max_energy_defect": 8.30254918635087e-16,
+      "max_momentum_defect": 9.8803385507655e-16
+    }
+  },
+  "kernel_criteria": {
+    "gravity": "Implicit Euler discrete position (m) and velocity (m/s) after 1 s, norm error <=1e-12.",
+    "principal_axis": "Cayley closed-form orientation angle error <=1e-12 rad.",
+    "derivatives": "Fixed-chart central differences, max absolute error normalized by max(1, magnitude). Gradient <=1e-7, Hessian-vector product and mixed scalar <=1e-6. Raw Hessian asymmetry <=1e-12.",
+    "newton": "Prediction and warm start, 1/60 and 1/120 s. At most 10 corrections and gradient infinity norm <=1e-10.",
+    "axial_torque": "For 32,64,128,256 steps, pose error (rad) and spin error (rad/s) <= h, pose order 0.9..1.1; torque defect <=3e-10.",
+    "asymmetric": "Compare at 1 s to a 2048-step RK4 solution; angle (rad), body rate norm (rad/s). Peak energy and world angular momentum drift are relative to initial values. Angular/rate errors and fine-grid drift converge at order 0.9..1.1. Euler, energy and momentum discrete balance defects <=512*epsilon times the respective initial momentum norm or energy."
+  },
+  "validation_replays": {
+    "windows-debug": {
+      "compiler": "clang-cl 22.1.6",
+      "fp": "-fno-fast-math -ffp-contract=off -march=x86-64",
+      "gtest_xml": "artifacts/environment/m2b-windows-debug-scene.xml",
+      "tests_passed": 7,
+      "all_15_peak_tuples": [
+        0,
+        0,
+        0
+      ],
+      "bitwise_world_comparisons_passed": 3072,
+      "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1"
+    },
+    "windows-relwithdebinfo": {
+      "compiler": "clang-cl 22.1.6",
+      "fp": "-fno-fast-math -ffp-contract=off -march=x86-64",
+      "gtest_xml": "artifacts/environment/m2b-windows-relwithdebinfo-scene.xml",
+      "tests_passed": 7,
+      "all_15_peak_tuples": [
+        0,
+        0,
+        0
+      ],
+      "bitwise_world_comparisons_passed": 3072,
+      "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1"
+    },
+    "windows-release": {
+      "compiler": "clang-cl 22.1.6",
+      "fp": "-fno-fast-math -ffp-contract=off -march=x86-64",
+      "gtest_xml": "artifacts/environment/m2b-windows-release-scene.xml",
+      "tests_passed": 7,
+      "all_15_peak_tuples": [
+        0,
+        0,
+        0
+      ],
+      "bitwise_world_comparisons_passed": 3072,
+      "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1"
+    },
+    "windows-asan": {
+      "compiler": "clang-cl 22.1.6",
+      "fp": "-fno-fast-math -ffp-contract=off -march=x86-64",
+      "gtest_xml": "artifacts/environment/m2b-windows-asan-scene.xml",
+      "tests_passed": 7,
+      "all_15_peak_tuples": [
+        0,
+        0,
+        0
+      ],
+      "bitwise_world_comparisons_passed": 3072,
+      "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1"
+    },
+    "windows-msvc": {
+      "compiler": "MSVC 14.51.36231",
+      "fp": "/fp:strict",
+      "gtest_xml": "artifacts/environment/m2b-windows-msvc-scene.xml",
+      "tests_passed": 7,
+      "all_15_peak_tuples": [
+        0,
+        0,
+        0
+      ],
+      "bitwise_world_comparisons_passed": 3072,
+      "boundary_results_utf8_sha256": "3b5a5773ec106c48d9111cb62753cdf6aca454338cde625a999cad2400df3de1"
+    }
+  }
+}

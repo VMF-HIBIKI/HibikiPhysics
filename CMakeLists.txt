@@ -86,6 +86,7 @@ target_include_directories(hibiki_physics PUBLIC
 	$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(hibiki_physics PRIVATE Threads::Threads)
 target_sources(hibiki_objects PRIVATE
+	src/dynamics/FreeRigidScene.cpp
 	src/solver/ContactKinematics.cpp
 	src/solver/ContactLinearSolve.cpp
 	src/solver/ContactNewton.cpp

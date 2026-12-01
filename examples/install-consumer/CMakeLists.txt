@@ -30,6 +30,10 @@ add_executable(hibiki_world_batch_example WorldBatch.cpp)
 target_link_libraries(hibiki_world_batch_example PRIVATE hibiki::physics)
 add_test(NAME consumer.world_batch COMMAND hibiki_world_batch_example)
 
+add_executable(hibiki_free_rigid_worlds_example FreeRigidWorlds.cpp)
+target_link_libraries(hibiki_free_rigid_worlds_example PRIVATE hibiki::physics)
+add_test(NAME consumer.free_rigid_worlds COMMAND hibiki_free_rigid_worlds_example)
+
 add_executable(hibiki_external_plugin_example ExternalPlugin.cpp)
 target_link_libraries(hibiki_external_plugin_example PRIVATE hibiki::physics)
 add_test(NAME consumer.external_plugin.stop COMMAND hibiki_external_plugin_example stop)
